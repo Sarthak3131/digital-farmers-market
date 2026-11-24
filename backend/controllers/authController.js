@@ -50,9 +50,10 @@ export const register = async (req, res) => {
           "/admin/farmer-verification"
         );
 
+        // Security Hardening: Scope admin notification strictly to authenticated admin room
         const io = req.app.get("io");
         if (io && notif) {
-          io.emit("admin_notification", notif);
+          io.to("admin_room").emit("admin_notification", notif);
         }
       }
 

@@ -5,21 +5,39 @@ import Product from "../models/Product.js";
 // Helper to round to 2 decimal places
 const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
 
+// Helper to compute correct inventory status based on stock volume conventions
+export const computeStatusFromStock = (stock) => {
+  if (stock <= 0) return "sold_out";
+  if (stock < 10) return "low_stock";
+  return "available";
+};
+
+// Helper to atomically restore stock and accurately recompute status
+export const restoreProductStock = async (productId, quantity) => {
+  try {
+    const updated = await Product.findByIdAndUpdate(
+      productId,
+      { $inc: { stock: quantity } },
+      { new: true }
+    );
+    if (updated) {
+      const correctStatus = computeStatusFromStock(updated.stock);
+      if (updated.status !== correctStatus) {
+        updated.status = correctStatus;
+        await updated.save();
+      }
+    }
+    return updated;
+  } catch (err) {
+    console.error(`Failed to restore stock for product ${productId}:`, err);
+    return null;
+  }
+};
+
 // Helper to safely roll back decremented stock on multi-item failure
 const rollbackDeductedStock = async (items) => {
   for (const item of items) {
-    try {
-      const prod = await Product.findByIdAndUpdate(
-        item.product,
-        {
-          $inc: { stock: item.quantity },
-          $set: { status: "available" }
-        },
-        { new: true }
-      );
-    } catch (err) {
-      console.error(`Failed to rollback stock for product ${item.product}:`, err);
-    }
+    await restoreProductStock(item.product, item.quantity);
   }
 };
 
@@ -332,14 +350,11 @@ export const updateOrderStatus = async (req, res) => {
       }
     }
 
-    // If changing to cancelled and was not already cancelled, restore inventory
+    // If changing to cancelled and was not already cancelled, restore inventory with accurate status recomputation
     if (status === "cancelled" && order.status !== "cancelled") {
       for (const item of order.items) {
         if (item.product) {
-          await Product.findByIdAndUpdate(item.product, {
-            $inc: { stock: item.quantity },
-            $set: { status: "available" }
-          });
+          await restoreProductStock(item.product, item.quantity);
         }
       }
       if (order.paymentStatus === "completed") {
@@ -400,13 +415,10 @@ export const cancelMyOrder = async (req, res) => {
       });
     }
 
-    // Restore stock
+    // Restore stock with accurate status recomputation
     for (const item of order.items) {
       if (item.product) {
-        await Product.findByIdAndUpdate(item.product, {
-          $inc: { stock: item.quantity },
-          $set: { status: "available" }
-        });
+        await restoreProductStock(item.product, item.quantity);
       }
     }
 

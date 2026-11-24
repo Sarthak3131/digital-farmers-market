@@ -17,12 +17,19 @@ import orderRoutes from "./routes/orderRoutes.js";
 import { notFound, errorHandler } from "./middleware/errorMiddleware.js";
 import { globalApiLimiter } from "./middleware/rateLimiter.js";
 import { mongoSanitize } from "./middleware/mongoSanitize.js";
+import { validateEnv } from "./config/validateEnv.js";
 
 dotenv.config();
+
+// Validate required environment variables at boot
+validateEnv();
 
 // Initialize App & Server
 const app = express();
 const httpServer = createServer(app);
+
+// Enable reverse proxy trust for accurate client IP resolution behind NGINX
+app.set("trust proxy", 1);
 
 // Environment-based explicit CORS origins (SEC-06)
 const defaultAllowedOrigins = [
@@ -67,7 +74,7 @@ app.use(express.json());
 // SEC-07: Sanitize user input against NoSQL operator injection
 app.use(mongoSanitize());
 
-// Health and root endpoint
+// Root Information Endpoint
 app.get("/", (req, res) => {
   res.json({
     status: "ok",
@@ -76,8 +83,31 @@ app.get("/", (req, res) => {
   });
 });
 
+// Process Liveness Probe (does not depend on database)
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    status: "ok",
+    uptime: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Application Readiness Probe (verifies database connectivity)
 app.get("/api/health", (req, res) => {
-  res.json({ status: "healthy", timestamp: new Date().toISOString() });
+  const isDbReady = mongoose.connection.readyState === 1;
+  if (!isDbReady) {
+    return res.status(503).json({
+      status: "unhealthy",
+      database: "disconnected",
+      timestamp: new Date().toISOString()
+    });
+  }
+
+  res.status(200).json({
+    status: "healthy",
+    database: "connected",
+    timestamp: new Date().toISOString()
+  });
 });
 
 // Apply global API rate limiter
@@ -169,20 +199,73 @@ io.on("connection", (socket) => {
   });
 });
 
-// Start Server
+// Start Server & Lifecycle Management
+let serverInstance = null;
+let isShuttingDown = false;
+
 const startServer = async () => {
   try {
     await connectDB();
     console.log("MongoDB Connected");
 
-    // Standard Port Configuration
     const PORT = process.env.PORT || 5000;
-    httpServer.listen(PORT, "0.0.0.0", () =>
+    serverInstance = httpServer.listen(PORT, "0.0.0.0", () =>
       console.log(`Server running on port ${PORT} (0.0.0.0)`)
     );
   } catch (err) {
     console.error("MongoDB Connection Error:", err);
+    process.exit(1);
   }
 };
 
+// Graceful Shutdown Handler for Container Orchestration (SIGTERM / SIGINT)
+export const handleShutdown = (signal = "SIGTERM", callback) => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log(`\nReceived ${signal}. Initiating graceful shutdown...`);
+
+  // Bounded force shutdown timeout (10 seconds)
+  const forceTimer = setTimeout(() => {
+    console.error("Graceful shutdown timed out. Forcing process exit.");
+    if (callback) callback(new Error("Shutdown timeout"));
+    process.exit(1);
+  }, 10000);
+  forceTimer.unref();
+
+  // 1. Close Socket.io connections
+  try {
+    io.close(() => console.log("Socket.io connections closed."));
+  } catch (ioErr) {
+    console.warn("Socket.io close warning:", ioErr.message);
+  }
+
+  // 2. Stop accepting new HTTP connections and wait for pending requests
+  if (serverInstance) {
+    serverInstance.close(async () => {
+      console.log("HTTP server closed.");
+      // 3. Disconnect MongoDB
+      try {
+        await mongoose.connection.close(false);
+        console.log("MongoDB connection closed cleanly.");
+        clearTimeout(forceTimer);
+        if (callback) callback(null);
+        else process.exit(0);
+      } catch (dbErr) {
+        console.error("Error closing MongoDB connection:", dbErr);
+        if (callback) callback(dbErr);
+        else process.exit(1);
+      }
+    });
+  } else {
+    clearTimeout(forceTimer);
+    if (callback) callback(null);
+    else process.exit(0);
+  }
+};
+
+process.on("SIGTERM", () => handleShutdown("SIGTERM"));
+process.on("SIGINT", () => handleShutdown("SIGINT"));
+
 startServer();
+
+export { app, httpServer, io };
