@@ -42,7 +42,9 @@ import FarmerFertilizers from "../pages/farmer/market/FarmerFertilizers";
 import FarmerEquipments from "../pages/farmer/market/FarmerEquipments";
 import FarmerPesticides from "../pages/farmer/market/FarmerPesticides";
 import FarmerCart from "../pages/farmer/market/FarmerCart";
+import AllProducts from "../pages/consumer/AllProducts";
 import ProtectedRoute from "../components/common/ProtectedRoute";
+import ScrollToTop from "../components/common/ScrollToTop";
 import { CartProvider } from './CartContext';
 import { AuthProvider } from '../context/AuthContext';
 import { LocationProvider } from '../context/LocationContext';
@@ -54,6 +56,7 @@ export default function AppRouter() {
     <AuthProvider>
       <CartProvider>
         <LocationProvider>
+          <ScrollToTop />
           <GlobalToast />
           <Routes>
             {/* Public Auth Routes */}
@@ -61,9 +64,15 @@ export default function AppRouter() {
             <Route path="/signup" element={<Signup />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
 
+            {/* Direct convenience aliases */}
+            <Route path="/home" element={<Navigate to="/consumer/home" replace />} />
+            <Route path="/consumer" element={<Navigate to="/consumer/home" replace />} />
+            <Route path="/products" element={<Navigate to="/consumer/products" replace />} />
+
             {/* Consumer Protected Routes */}
             <Route element={<ProtectedRoute allowedRoles={['consumer', 'admin']} />}>
               <Route path="/consumer/home" element={<ConsumerHome />} />
+              <Route path="/consumer/products" element={<AllProducts />} />
               <Route path="/consumer/vegetables" element={<Vegetables />} />
               <Route path="/consumer/fruits" element={<Fruits />} />
               <Route path="/consumer/grains" element={<GrainsAndCereals />} />

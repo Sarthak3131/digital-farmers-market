@@ -42,6 +42,7 @@ describe("STEP 3: Production Lifecycle, Health & Security Fixes", () => {
 
   after(async () => {
     if (testProduct) await Product.findByIdAndDelete(testProduct._id);
+    await Product.deleteMany({ name: /^STEP-3/ });
     await User.deleteMany({ email: /step3_farmer_.*@test\.com/ });
     await mongoose.disconnect();
   });

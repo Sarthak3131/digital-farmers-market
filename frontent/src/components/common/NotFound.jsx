@@ -1,9 +1,12 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Home, Gavel, ShoppingBag, Compass } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 
 export default function NotFound() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const homeTarget = user?.role === "farmer" ? "/farmer" : user?.role === "admin" ? "/admin" : user ? "/consumer/home" : "/";
 
   return (
     <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-6 font-sans relative overflow-hidden">
@@ -68,7 +71,7 @@ export default function NotFound() {
             Go Back
           </button>
           <Link
-            to="/"
+            to={homeTarget}
             className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 font-bold text-sm rounded-xl transition-all flex items-center justify-center gap-2 text-white"
           >
             <Home className="w-4 h-4" />

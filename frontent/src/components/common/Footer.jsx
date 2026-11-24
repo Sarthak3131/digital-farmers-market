@@ -1,15 +1,18 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Leaf, Shield, Truck, Heart, ArrowUpRight } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 
 export default function Footer() {
+  const { user } = useAuth();
+  const brandHome = user?.role === "farmer" ? "/farmer" : user?.role === "admin" ? "/admin" : user ? "/consumer/home" : "/";
   return (
     <footer className="bg-[#0b1c2d] text-slate-300 font-sans border-t border-slate-800">
       <div className="max-w-7xl mx-auto px-6 py-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-10">
           {/* Brand */}
           <div className="space-y-4 md:col-span-1">
-            <Link to="/" className="flex items-center gap-2 text-white font-black text-2xl tracking-tight">
+            <Link to={brandHome} className="flex items-center gap-2 text-white font-black text-2xl tracking-tight">
               <span className="p-1.5 bg-emerald-600 rounded-xl">🌱</span>
               TerraFresh
             </Link>

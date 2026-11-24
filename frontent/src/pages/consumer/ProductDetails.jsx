@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { getProductById } from "../../services/productService";
 import { useCart } from "../../routes/CartContext";
+import { resolveProductImage } from "../../utils/productImageResolver";
 import {
   ArrowLeft,
   ShoppingBag,
@@ -91,9 +92,10 @@ export default function ProductDetails() {
     );
   }
 
-  const images = Array.isArray(product.images) && product.images.length > 0
+  const resolvedPrimary = resolveProductImage(product);
+  const images = Array.isArray(product.images) && product.images.length > 0 && !product.images[0].includes("photo-1540420773420-3366772f4999")
     ? product.images
-    : [product.image || "https://images.unsplash.com/photo-1540420773420-3366772f4999?q=80&w=600&auto=format&fit=crop"];
+    : [resolvedPrimary];
 
   const isOutOfStock = product.stock <= 0 || product.status === "sold_out";
 

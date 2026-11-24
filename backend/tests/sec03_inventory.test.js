@@ -41,6 +41,7 @@ describe("SEC-03: Inventory Overselling & Multi-Product Atomic Deduction", () =>
     // Clean up test products
     if (testProduct1) await Product.findByIdAndDelete(testProduct1._id);
     if (testProduct2) await Product.findByIdAndDelete(testProduct2._id);
+    await Product.deleteMany({ name: /^SEC-03/ });
     await Order.deleteMany({ "shippingAddress.instructions": "SEC-03-TEST" });
     await mongoose.disconnect();
   });

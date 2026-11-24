@@ -3,6 +3,7 @@ import { ShoppingCart, Star, Filter, ArrowLeft, Search, Check } from 'lucide-rea
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../routes/CartContext';
 import productService from '../../services/productService';
+import { resolveProductImage } from '../../utils/productImageResolver';
 
 // Import all images
 import Artichoke from '../../assets/images/Artichoke.jpg';
@@ -124,20 +125,20 @@ export default function Vegetables() {
       try {
         const liveItems = await productService.getProducts({ category: "Vegetables" });
         if (liveItems && liveItems.length > 0) {
-          const formatted = liveItems.map(item => {
-            const matchLocal = allProducts.find(p => p.name.toLowerCase().includes(item.name.toLowerCase().split(' ')[0]));
-            return {
-              _id: item._id,
-              id: item._id,
-              name: item.name,
-              price: item.price,
-              unit: item.unit || "kg",
-              img: item.images?.[0] || matchLocal?.img || RomaTomatoes,
-              rating: item.rating || 4.8,
-              stock: item.stock,
-              seller: item.seller?.name || "Verified Local Farmer",
-            };
-          });
+          const cleanItems = liveItems.filter(
+            item => !/^(STEP-|SEC-|TEST-)/i.test(item.name) && !item.isTest
+          );
+          const formatted = cleanItems.map(item => ({
+            _id: item._id,
+            id: item._id,
+            name: item.name,
+            price: item.price,
+            unit: item.unit || "kg",
+            img: resolveProductImage(item),
+            rating: item.rating || 4.8,
+            stock: item.stock,
+            seller: item.seller?.name || "Verified Local Farmer",
+          }));
           setProducts(formatted);
         }
       } catch (err) {
@@ -197,8 +198,20 @@ export default function Vegetables() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
           {filteredProducts.map((item) => (
             <div key={item.id} className="bg-white rounded-3xl p-4 shadow-lg hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 group border border-green-50">
-              <div className="relative h-56 rounded-2xl overflow-hidden mb-4 bg-green-50">
-                <img src={item.img} alt={item.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" loading="lazy" />
+              <div
+                onClick={() => item._id && navigate(`/consumer/product/${item._id}`)}
+                className="relative h-56 rounded-2xl overflow-hidden mb-4 bg-green-50 cursor-pointer"
+              >
+                <img
+                  src={item.img}
+                  alt={item.name}
+                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                  loading="lazy"
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = resolveProductImage({ name: item.name, category: "Vegetables", images: [] });
+                  }}
+                />
                 <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full flex items-center gap-1 shadow-sm">
                   <Star className="w-3 h-3 text-yellow-500 fill-current" />
                   <span className="text-xs font-bold">{item.rating}</span>
@@ -206,7 +219,12 @@ export default function Vegetables() {
               </div>
 
               <div className="px-2 pb-2">
-                <h3 className="text-lg font-bold text-slate-800 mb-1 leading-tight">{item.name}</h3>
+                <h3
+                  onClick={() => item._id && navigate(`/consumer/product/${item._id}`)}
+                  className="text-lg font-bold text-slate-800 mb-1 leading-tight hover:text-green-700 transition-colors cursor-pointer"
+                >
+                  {item.name}
+                </h3>
                 <p className="text-slate-400 text-xs mb-4">Farm Fresh & Certified</p>
 
                 <div className="flex items-center justify-between">

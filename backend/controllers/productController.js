@@ -49,6 +49,24 @@ export const getProducts = async (req, res) => {
       query.status = status.trim();
     }
 
+    // Exclude automated test products from customer-facing queries unless explicitly requested
+    if (req.query.includeTest !== "true") {
+      const testExclusion = {
+        name: { $not: /^(STEP-|SEC-|TEST-)/i },
+        isTest: { $ne: true }
+      };
+      if (query.$or) {
+        query.$and = [
+          { $or: query.$or },
+          testExclusion
+        ];
+        delete query.$or;
+      } else {
+        query.name = { $not: /^(STEP-|SEC-|TEST-)/i };
+        query.isTest = { $ne: true };
+      }
+    }
+
     // Sort order
     let sortOption = { createdAt: -1 }; // default newest
     if (sort === "price_asc") sortOption = { price: 1 };

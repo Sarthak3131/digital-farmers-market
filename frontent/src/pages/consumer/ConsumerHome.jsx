@@ -1,18 +1,45 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, ArrowRight, ShoppingBag, Star, TrendingUp, Gavel, Leaf, Droplets, Sun } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import MarketTicker from '../../components/consumer/MarketTicker';
 import FeaturedAuctions from '../../components/consumer/FeaturedAuctions';
 import { motion, useScroll, useTransform, useSpring } from 'framer-motion';
+import productService from '../../services/productService';
 
 import exoticCardImg from '../../assets/images/products/exotic_fruit_card.jpg';
 
 export default function ConsumerHome() {
   const navigate = useNavigate();
+  const [searchTerm, setSearchTerm] = useState('');
+  const [categoryCounts, setCategoryCounts] = useState({});
   const { scrollY } = useScroll();
   const y1 = useTransform(scrollY, [0, 500], [0, 200]);
   const y2 = useTransform(scrollY, [0, 500], [0, -150]);
+
+  useEffect(() => {
+    productService.getProducts().then(items => {
+      if (Array.isArray(items)) {
+        const counts = {};
+        items.forEach(p => {
+          if (!/^(STEP-|SEC-|TEST-)/i.test(p.name) && !p.isTest) {
+            const cat = p.category || 'Other';
+            counts[cat] = (counts[cat] || 0) + 1;
+          }
+        });
+        setCategoryCounts(counts);
+      }
+    }).catch(() => {});
+  }, []);
+
+  const handleSearchSubmit = (e) => {
+    if (e) e.preventDefault();
+    if (searchTerm.trim()) {
+      navigate(`/consumer/products?search=${encodeURIComponent(searchTerm.trim())}`);
+    } else {
+      navigate('/consumer/products');
+    }
+  };
 
   // Floating animation variants
   const float = {
@@ -28,14 +55,14 @@ export default function ConsumerHome() {
   };
 
   const categories = [
-    { title: "Fresh Vegetables", img: "https://images.unsplash.com/photo-1566385101042-1a0aa0c1268c?q=80&w=600&auto=format&fit=crop", count: "120+ Items", color: "from-green-400 to-green-600", path: "/consumer/vegetables" },
-    { title: "Organic Fruits", img: "https://images.unsplash.com/photo-1619566636858-adf3ef46400b?q=80&w=600&auto=format&fit=crop", count: "80+ Items", color: "from-orange-400 to-red-500", path: "/consumer/fruits" },
-    { title: "Dairy Products", img: "https://images.unsplash.com/photo-1628088062854-d1870b4553da?q=80&w=600&auto=format&fit=crop", count: "45 Items", color: "from-blue-400 to-cyan-500", path: "/consumer/dairy" },
-    { title: "Grains & Cereals", img: "https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?q=80&w=600&auto=format&fit=crop", count: "60+ Items", color: "from-yellow-400 to-orange-500", path: "/consumer/grains" },
-    { title: "Organic Staples", img: "https://images.unsplash.com/photo-1512149177596-f817c7ef5d4c?q=80&w=600&auto=format&fit=crop", count: "40+ Items", color: "from-amber-700 to-stone-600", path: "/consumer/organic" },
-    { title: "Seeds & Plants", img: "https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?q=80&w=600&auto=format&fit=crop", count: "25+ Items", color: "from-teal-600 to-cyan-600", path: "/consumer/seeds" },
-    { title: "Fresh Herbs & Spices", img: "https://images.unsplash.com/photo-1626808642875-0aa545482dfb?q=80&w=600&auto=format&fit=crop", count: "30+ Items", color: "from-emerald-400 to-green-600", path: "/consumer/herbs" },
-    { title: "Exotic Fruits", img: exoticCardImg, count: "20+ Items", color: "from-pink-400 to-rose-600", path: "/consumer/exotic" },
+    { title: "Fresh Vegetables", img: "https://images.unsplash.com/photo-1566385101042-1a0aa0c1268c?q=80&w=600&auto=format&fit=crop", count: categoryCounts['Vegetables'] ? `${categoryCounts['Vegetables']} Items Available` : "Available Daily", color: "from-green-400 to-green-600", path: "/consumer/vegetables" },
+    { title: "Organic Fruits", img: "https://images.unsplash.com/photo-1619566636858-adf3ef46400b?q=80&w=600&auto=format&fit=crop", count: categoryCounts['Fruits'] ? `${categoryCounts['Fruits']} Items Available` : "Available Daily", color: "from-orange-400 to-red-500", path: "/consumer/fruits" },
+    { title: "Dairy Products", img: "https://images.unsplash.com/photo-1628088062854-d1870b4553da?q=80&w=600&auto=format&fit=crop", count: categoryCounts['Dairy'] ? `${categoryCounts['Dairy']} Items Available` : "Available Daily", color: "from-blue-400 to-cyan-500", path: "/consumer/dairy" },
+    { title: "Grains & Cereals", img: "https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?q=80&w=600&auto=format&fit=crop", count: categoryCounts['Grains'] ? `${categoryCounts['Grains']} Items Available` : "Available Daily", color: "from-yellow-400 to-orange-500", path: "/consumer/grains" },
+    { title: "Organic Staples", img: "https://images.unsplash.com/photo-1512149177596-f817c7ef5d4c?q=80&w=600&auto=format&fit=crop", count: categoryCounts['Organic'] ? `${categoryCounts['Organic']} Items Available` : "Available Daily", color: "from-amber-700 to-stone-600", path: "/consumer/organic" },
+    { title: "Seeds & Plants", img: "https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?q=80&w=600&auto=format&fit=crop", count: categoryCounts['Seeds'] ? `${categoryCounts['Seeds']} Items Available` : "Available Daily", color: "from-teal-600 to-cyan-600", path: "/consumer/seeds" },
+    { title: "Fresh Herbs & Spices", img: "https://images.unsplash.com/photo-1626808642875-0aa545482dfb?q=80&w=600&auto=format&fit=crop", count: (categoryCounts['Herbs'] || 0) + (categoryCounts['Spices'] || 0) ? `${(categoryCounts['Herbs'] || 0) + (categoryCounts['Spices'] || 0)} Items Available` : "Available Daily", color: "from-emerald-400 to-green-600", path: "/consumer/herbs" },
+    { title: "Exotic Fruits", img: exoticCardImg, count: categoryCounts['Exotic'] ? `${categoryCounts['Exotic']} Items Available` : "Available Daily", color: "from-pink-400 to-rose-600", path: "/consumer/exotic" },
   ];
 
   return (
@@ -56,8 +83,8 @@ export default function ConsumerHome() {
       <div className="relative z-10">
         <Navbar />
 
-        {/* Market Ticker - Moved to top, relative positioning below navbar */}
-        <div className="relative z-50 border-b border-white/5">
+        {/* Market Ticker - Layered below navbar with controlled stacking context */}
+        <div className="relative z-30 border-b border-white/5">
           <MarketTicker />
         </div>
 
@@ -93,20 +120,22 @@ export default function ConsumerHome() {
                 Experience the future of grocery shopping. Connect directly with local farmers and get premium, organic produce delivered to your doorstep.
               </p>
 
-              <div className="relative max-w-md group mt-12">
+              <form onSubmit={handleSearchSubmit} className="relative max-w-md group mt-12">
                 <div className="absolute inset-0 bg-gradient-to-r from-green-400 to-blue-500 rounded-2xl blur opacity-30 group-hover:opacity-60 transition duration-500"></div>
                 <div className="relative bg-[#1e293b]/80 backdrop-blur-xl flex items-center p-2 rounded-2xl border border-white/10 shadow-2xl transition-transform group-hover:scale-[1.02]">
                   <Search className="ml-4 text-gray-400 w-6 h-6" />
                   <input
                     type="text"
                     placeholder="Search for 'Organic Tomatoes'..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
                     className="w-full bg-transparent border-none text-white px-4 py-3 focus:outline-none placeholder-gray-500 text-lg font-medium"
                   />
-                  <button className="bg-green-500 hover:bg-green-400 text-black p-3 rounded-xl transition-all hover:scale-105 active:scale-95 shadow-lg shadow-green-500/20">
+                  <button type="submit" className="bg-green-500 hover:bg-green-400 text-black p-3 rounded-xl transition-all hover:scale-105 active:scale-95 shadow-lg shadow-green-500/20">
                     <ArrowRight className="w-6 h-6" />
                   </button>
                 </div>
-              </div>
+              </form>
             </motion.div>
 
             {/* Right 3D Visuals */}

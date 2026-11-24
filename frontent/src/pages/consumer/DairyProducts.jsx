@@ -3,6 +3,7 @@ import { ShoppingCart, Star, Filter, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../routes/CartContext';
 import productService from '../../services/productService';
+import { resolveProductImage } from '../../utils/productImageResolver';
 
 // Import local images
 import milkImg from '../../assets/images/products/milk.jpg';
@@ -33,20 +34,20 @@ export default function DairyProducts() {
       try {
         const liveItems = await productService.getProducts({ category: "Dairy" });
         if (liveItems && liveItems.length > 0) {
-          const formatted = liveItems.map(item => {
-            const matchLocal = defaultDairy.find(p => p.name.toLowerCase().includes(item.name.toLowerCase().split(' ')[0]));
-            return {
-              _id: item._id,
-              id: item._id,
-              name: item.name,
-              price: item.price,
-              unit: item.unit || "kg",
-              img: item.images?.[0] || matchLocal?.img || milkImg,
-              rating: item.rating || 4.8,
-              stock: item.stock,
-              seller: item.seller?.name || "Local Dairy Farmer",
-            };
-          });
+          const cleanItems = liveItems.filter(
+            item => !/^(STEP-|SEC-|TEST-)/i.test(item.name) && !item.isTest
+          );
+          const formatted = cleanItems.map(item => ({
+            _id: item._id,
+            id: item._id,
+            name: item.name,
+            price: item.price,
+            unit: item.unit || "kg",
+            img: resolveProductImage(item),
+            rating: item.rating || 4.8,
+            stock: item.stock,
+            seller: item.seller?.name || "Local Dairy Farmer",
+          }));
           setProducts(formatted);
         }
       } catch (err) {
@@ -108,13 +109,17 @@ export default function DairyProducts() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {products.map((item) => (
             <div key={item.id} className="bg-white rounded-3xl p-4 shadow-xl hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 group">
-              <div className="relative h-64 rounded-2xl overflow-hidden mb-4 bg-blue-50">
+              <div
+                onClick={() => item._id && navigate(`/consumer/product/${item._id}`)}
+                className="relative h-64 rounded-2xl overflow-hidden mb-4 bg-blue-50 cursor-pointer"
+              >
                 <img
                   src={item.img}
                   alt={item.name}
                   className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                   onError={(e) => {
-                    e.target.src = 'https://images.unsplash.com/photo-1550583724-b2692b85b150?q=80&w=600&auto=format&fit=crop'; // Fallback to Milk image
+                    e.target.onerror = null;
+                    e.target.src = resolveProductImage({ name: item.name, category: "Dairy", images: [] });
                   }}
                 />
                 <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full flex items-center gap-1 shadow-sm">
@@ -124,7 +129,12 @@ export default function DairyProducts() {
               </div>
 
               <div className="px-2 pb-2">
-                <h3 className="text-xl font-bold text-slate-800 mb-1">{item.name}</h3>
+                <h3
+                  onClick={() => item._id && navigate(`/consumer/product/${item._id}`)}
+                  className="text-xl font-bold text-slate-800 mb-1 hover:text-blue-600 transition-colors cursor-pointer"
+                >
+                  {item.name}
+                </h3>
                 <p className="text-slate-400 text-sm mb-4">Farm Fresh Direct</p>
 
                 <div className="flex items-center justify-between">
