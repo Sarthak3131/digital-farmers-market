@@ -153,13 +153,12 @@ describe("STEP 3: Production Lifecycle, Health & Security Fixes", () => {
       });
     });
 
-    // Register a new farmer (with test bypass header to avoid collision with rate limiter test)
+    // Register a new farmer
     const uniqueEmail = `step3_farmer_${Date.now()}@test.com`;
     const regRes = await fetch(`${BASE_URL}/api/auth/register`, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        "x-bypass-ratelimit": "test-bypass-secret"
+        "Content-Type": "application/json"
       },
       body: JSON.stringify({
         name: "Ramesh Farmer",

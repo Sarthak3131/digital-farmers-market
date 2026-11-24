@@ -23,12 +23,7 @@ export const createRateLimiter = ({
 
   if (cleanupTimer.unref) cleanupTimer.unref();
 
-  return (req, res, next) => {
-    // Automated test suite bypass header
-    if (req.headers["x-bypass-ratelimit"] === "test-bypass-secret") {
-      return next();
-    }
-
+  const limiter = (req, res, next) => {
     const key = keyGenerator(req);
     const now = Date.now();
 
@@ -60,6 +55,15 @@ export const createRateLimiter = ({
 
     next();
   };
+
+  // Strictly in-memory programmatic reset for automated test suites (no HTTP access)
+  limiter.reset = () => {
+    store.clear();
+  };
+
+  limiter.getRecord = (key) => store.get(key);
+
+  return limiter;
 };
 
 // 1. Strict Limiter for Authentication (Login / Register)
@@ -91,3 +95,11 @@ export const globalApiLimiter = createRateLimiter({
   max: 1000, // 1000 requests
   message: "Global rate limit exceeded. Please reduce request frequency."
 });
+
+// Programmatic reset helper for test suites (in-process only, no HTTP exposure)
+export const resetAllRateLimiters = () => {
+  authRateLimiter.reset();
+  orderRateLimiter.reset();
+  bidRateLimiter.reset();
+  globalApiLimiter.reset();
+};

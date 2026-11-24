@@ -12,7 +12,10 @@ describe("SEC-01: Rate Limiting Enforcement", () => {
     for (let i = 0; i < 16; i++) {
       const res = await fetch(`${BASE_URL}/api/auth/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Forwarded-For": "198.51.100.1"
+        },
         body: JSON.stringify({ email: "nonexistent@user.com", password: "wrongpassword" })
       });
       statuses.push(res.status);
