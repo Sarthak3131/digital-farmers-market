@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../routes/CartContext';
 import orderService from '../../services/orderService';
+import { calculatePricing } from '../../utils/pricing';
 import {
   ArrowLeft,
   CreditCard,
@@ -43,9 +44,8 @@ export default function Checkout() {
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [placedOrderData, setPlacedOrderData] = useState(null);
 
-  const calculateTax = () => (cartTotal * 0.05).toFixed(2);
-  const deliveryFee = cartTotal > 300 ? 0 : 40;
-  const totalAmount = (Number(cartTotal) + Number(calculateTax()) + deliveryFee).toFixed(2);
+  const pricing = calculatePricing(cartTotal);
+  const totalAmount = pricing.totalFormatted;
 
   const deliverySlots = [
     { id: 'now', label: 'Deliver Now', time: 'Within 2-4 hours', desc: 'Fastest delivery' },
@@ -458,22 +458,22 @@ export default function Checkout() {
               <div className="space-y-3 border-t pt-4">
                 <div className="flex justify-between">
                   <span className="text-gray-600">Subtotal</span>
-                  <span>₹{cartTotal}</span>
+                  <span>₹{pricing.subtotalFormatted}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-600">Delivery</span>
-                  <span className={deliveryFee === 0 ? 'text-green-600 font-medium' : ''}>
-                    {deliveryFee === 0 ? 'FREE' : `₹${deliveryFee}`}
+                  <span className={pricing.isFreeDelivery ? 'text-green-600 font-medium' : ''}>
+                    {pricing.isFreeDelivery ? 'FREE' : `₹${pricing.deliveryFeeFormatted}`}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-600">Taxes (5%)</span>
-                  <span>₹{calculateTax()}</span>
+                  <span>₹{pricing.taxFormatted}</span>
                 </div>
                 <div className="border-t pt-4">
                   <div className="flex justify-between text-lg font-bold">
                     <span>Total Amount</span>
-                    <span className="text-green-700">₹{totalAmount}</span>
+                    <span className="text-green-700">₹{pricing.totalFormatted}</span>
                   </div>
                 </div>
               </div>

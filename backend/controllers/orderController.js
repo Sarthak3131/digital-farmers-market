@@ -5,6 +5,17 @@ import Product from "../models/Product.js";
 // Helper to round to 2 decimal places
 const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
 
+// Helper to calculate verified order financial breakdown
+export const calculateOrderFinancials = (subtotal) => {
+  const numSubtotal = Math.max(0, Number(subtotal) || 0);
+  const roundedSubtotal = round2(numSubtotal);
+  const tax = round2(roundedSubtotal * 0.05);
+  const platformFee = round2(roundedSubtotal * 0.025);
+  const deliveryFee = roundedSubtotal >= 500 ? 0 : 40;
+  const totalAmount = round2(roundedSubtotal + tax + deliveryFee);
+  return { subtotal: roundedSubtotal, tax, platformFee, deliveryFee, totalAmount };
+};
+
 // Helper to compute correct inventory status based on stock volume conventions
 export const computeStatusFromStock = (stock) => {
   if (stock <= 0) return "sold_out";
@@ -94,15 +105,8 @@ export const createOrder = async (req, res) => {
       });
     }
 
-    // 2. Financial Calculations
-    // GST Tax: 5% on agricultural produce/processed items
-    const tax = round2(calculatedSubtotal * 0.05);
-    // Platform fee: 2.5%
-    const platformFee = round2(calculatedSubtotal * 0.025);
-    // Delivery fee: Free over ₹500, else ₹40
-    const deliveryFee = calculatedSubtotal >= 500 ? 0 : 40;
-    // Total Amount
-    const totalAmount = round2(calculatedSubtotal + tax + deliveryFee);
+    // 2. Financial Calculations (Authoritative server-side pricing engine)
+    const { tax, platformFee, deliveryFee, totalAmount } = calculateOrderFinancials(calculatedSubtotal);
 
     // 3. Atomically decrement inventory stock using conditional atomic check ($gte)
     // Supports MongoDB transactions if replica set is available, else atomic compensation rollback

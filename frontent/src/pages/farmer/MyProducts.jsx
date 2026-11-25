@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import productService from "../../services/productService";
 import bidService from "../../services/bidService";
+import { resolveProductImage, getDefaultProduceWebUrl } from "../../utils/productImageResolver";
 import {
   Package,
   TrendingUp,
@@ -97,9 +98,9 @@ export default function MyProducts() {
         unit: formData.unit,
         grade: formData.grade,
         description: formData.description,
-        images: formData.image ? [formData.image] : [
-          "https://images.unsplash.com/photo-1540420773420-3366772f4999?q=80&w=400&auto=format&fit=crop"
-        ],
+        images: formData.image?.trim()
+          ? [formData.image.trim()]
+          : [getDefaultProduceWebUrl({ name: formData.name, category: formData.category })],
       };
 
       const created = await productService.createProduct(payload, token);
@@ -235,8 +236,11 @@ export default function MyProducts() {
                   >
                     <div className="relative h-44 bg-gray-100 overflow-hidden">
                       <img
-                        src={item.images?.[0] || "https://images.unsplash.com/photo-1540420773420-3366772f4999?q=80&w=400&auto=format&fit=crop"}
+                        src={resolveProductImage(item)}
                         alt={item.name}
+                        onError={(e) => {
+                          e.target.src = resolveProductImage({ name: item.name, category: item.category, images: [] });
+                        }}
                         className="w-full h-full object-cover"
                       />
                       <span className="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1">
@@ -482,11 +486,31 @@ export default function MyProducts() {
                 <input
                   type="url"
                   name="image"
-                  placeholder="https://images.unsplash.com/..."
+                  placeholder="https://images.unsplash.com/... (auto-resolved if empty)"
                   value={formData.image}
                   onChange={handleInputChange}
                   className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
+                <div className="mt-2 flex items-center gap-3 p-2.5 bg-gray-50 rounded-xl border border-gray-100">
+                  <div className="w-12 h-12 rounded-lg overflow-hidden bg-gray-200 shrink-0">
+                    <img
+                      src={formData.image?.trim() || resolveProductImage({ name: formData.name, category: formData.category })}
+                      alt="Preview"
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        e.target.src = resolveProductImage({ name: formData.name, category: formData.category, images: [] });
+                      }}
+                    />
+                  </div>
+                  <div className="text-xs text-gray-500 leading-tight">
+                    <p className="font-semibold text-gray-700">
+                      {formData.image?.trim() ? "Custom image URL" : "Auto-detected image"}
+                    </p>
+                    <p className="text-[11px] text-gray-400 mt-0.5">
+                      Visual automatically adapts to {formData.name ? `"${formData.name}"` : formData.category}
+                    </p>
+                  </div>
+                </div>
               </div>
 
               <div>

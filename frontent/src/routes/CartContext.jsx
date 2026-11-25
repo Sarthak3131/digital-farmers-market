@@ -56,7 +56,8 @@ export const CartProvider = ({ children }) => {
     // Calculate Stats - Ensure cartItems is array
     if (Array.isArray(cartItems)) {
       const count = cartItems.reduce((acc, item) => acc + (item.quantity || 1), 0);
-      const total = cartItems.reduce((acc, item) => acc + (item.price * (item.quantity || 1)), 0);
+      const rawTotal = cartItems.reduce((acc, item) => acc + ((Number(item.price) || 0) * (item.quantity || 1)), 0);
+      const total = Math.round((rawTotal + Number.EPSILON) * 100) / 100;
       setCartCount(count);
       setCartTotal(total);
     }

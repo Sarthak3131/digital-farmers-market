@@ -106,9 +106,21 @@ import CoconutOilImg from '../assets/images/products/coconut_oil.jpg';
 import AppleCiderVinegarImg from '../assets/images/products/apple_cider_vinegar.jpg';
 import BrownSugarImg from '../assets/images/products/brown_sugar.jpg';
 
-// Known generic salad bowl image URL to replace with true item images
+// Known invalid, 404, or generic placeholder image URLs to replace with true item images
 const GENERIC_SALAD_URL = "photo-1540420773420-3366772f4999";
 const GENERIC_APPLE_URL = "photo-1619546813926-a78fa6372cd2";
+const LAPTOP_CORIANDER_URL = "photo-1588872657578-7efd1f1555ed";
+const BROKEN_GUAVA_404_URL = "photo-1536511135898-33230c14c502";
+const BROKEN_GUAVA_ALT_URL = "photo-1535556116002-6281ff3e0f36";
+
+export const KNOWN_INVALID_OR_PLACEHOLDER_PATTERNS = [
+  GENERIC_SALAD_URL,
+  GENERIC_APPLE_URL,
+  LAPTOP_CORIANDER_URL,
+  BROKEN_GUAVA_404_URL,
+  BROKEN_GUAVA_ALT_URL,
+  "via.placeholder.com",
+];
 
 // Category-specific high-quality fallback images
 export const categoryFallbacks = {
@@ -125,6 +137,38 @@ export const categoryFallbacks = {
 };
 
 /**
+ * Returns a stable, verified Unsplash produce URL when a web URL is needed (e.g. database storage).
+ */
+export function getDefaultProduceWebUrl({ name = "", category = "" } = {}) {
+  const n = (name || "").toLowerCase();
+  const c = (category || "").toLowerCase();
+
+  // Item-specific matches
+  if (n.includes('tomato') || n.includes('tamatar')) return 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?q=80&w=600&auto=format&fit=crop';
+  if (n.includes('potato') || n.includes('aloo')) return 'https://images.unsplash.com/photo-1518977676601-b53f82aba655?q=80&w=600&auto=format&fit=crop';
+  if (n.includes('onion') || n.includes('pyaaz')) return 'https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?q=80&w=600&auto=format&fit=crop';
+  if (n.includes('coriander') || n.includes('dhaniya') || n.includes('cilantro')) return 'https://images.unsplash.com/photo-1723810315254-e189f1294bff?q=80&w=600&auto=format&fit=crop';
+  if (n.includes('guava') || n.includes('amrood')) return 'https://images.unsplash.com/photo-1561109430-e2fcfbf6aee9?q=80&w=600&auto=format&fit=crop';
+  if (n.includes('mango') || n.includes('alphonso')) return 'https://images.unsplash.com/photo-1553279768-865429fa0078?q=80&w=600&auto=format&fit=crop';
+  if (n.includes('apple')) return 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?q=80&w=600&auto=format&fit=crop';
+  if (n.includes('orange') || n.includes('santra')) return 'https://images.unsplash.com/photo-1547514701-42782101795e?q=80&w=600&auto=format&fit=crop';
+  if (n.includes('banana')) return 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?q=80&w=600&auto=format&fit=crop';
+
+  // Category defaults
+  if (c === 'fruits') return 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?q=80&w=600&auto=format&fit=crop';
+  if (c === 'dairy') return 'https://images.unsplash.com/photo-1550583724-b2692b85b150?q=80&w=600&auto=format&fit=crop';
+  if (c === 'grains') return 'https://images.unsplash.com/photo-1586201375761-83865001e31c?q=80&w=600&auto=format&fit=crop';
+  if (c === 'organic') return 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?q=80&w=600&auto=format&fit=crop';
+  if (c === 'seeds') return 'https://images.unsplash.com/photo-1523348837708-15d4a09cfac2?q=80&w=600&auto=format&fit=crop';
+  if (c === 'spices') return 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?q=80&w=600&auto=format&fit=crop';
+  if (c === 'herbs') return 'https://images.unsplash.com/photo-1723810315254-e189f1294bff?q=80&w=600&auto=format&fit=crop';
+  if (c === 'exotic') return 'https://images.unsplash.com/photo-1527325678964-54921661f888?q=80&w=600&auto=format&fit=crop';
+
+  // General Vegetables fallback
+  return 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?q=80&w=600&auto=format&fit=crop';
+}
+
+/**
  * Maps a product name and category to its accurate, dedicated image asset.
  * If the product already has a valid, non-placeholder custom image, that image is preserved.
  *
@@ -136,8 +180,12 @@ export function resolveProductImage(product) {
 
   const rawImage = Array.isArray(product.images) && product.images.length > 0 ? product.images[0] : product.img || product.image;
 
-  // If the image is a custom, non-placeholder URL, use it
-  if (rawImage && typeof rawImage === 'string' && !rawImage.includes(GENERIC_SALAD_URL) && !rawImage.includes(GENERIC_APPLE_URL) && !rawImage.includes('via.placeholder.com')) {
+  // If the image is a valid, non-placeholder custom URL, use it
+  const isInvalidOrPlaceholder = typeof rawImage === 'string' && (
+    KNOWN_INVALID_OR_PLACEHOLDER_PATTERNS.some(pat => rawImage.includes(pat))
+  );
+
+  if (rawImage && typeof rawImage === 'string' && !isInvalidOrPlaceholder) {
     return rawImage;
   }
 
@@ -213,7 +261,7 @@ export function resolveProductImage(product) {
     return 'https://images.unsplash.com/photo-1517282009859-f000ec3b26fe?q=80&w=600&auto=format&fit=crop';
   }
   if (name.includes('guava') || name.includes('amrood')) {
-    return 'https://images.unsplash.com/photo-1536511135898-33230c14c502?q=80&w=600&auto=format&fit=crop';
+    return 'https://images.unsplash.com/photo-1561109430-e2fcfbf6aee9?q=80&w=600&auto=format&fit=crop';
   }
   if (name.includes('strawberr')) {
     return 'https://images.unsplash.com/photo-1464965911861-746a04b4bca6?q=80&w=600&auto=format&fit=crop';
@@ -241,9 +289,9 @@ export function resolveProductImage(product) {
   if (name.includes('rosemary')) return RosemaryImg;
   if (name.includes('curry leave')) return CurryLeavesImg;
   if (name.includes('parsley')) return ParsleyImg;
-  if (name.includes('coriander leave') || name.includes('dhaniya')) return Coriander;
   if (name.includes('coriander powder')) return CorianderPowderImg;
   if (name.includes('coriander seed')) return CorianderSeedsImg;
+  if (name.includes('coriander') || name.includes('dhaniya') || name.includes('cilantro')) return FreshCorianderImg || Coriander;
   if (name.includes('saffron') || name.includes('kesar')) {
     return 'https://images.unsplash.com/photo-1599940824399-b87987ceb72a?q=80&w=600&auto=format&fit=crop';
   }

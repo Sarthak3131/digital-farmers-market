@@ -178,6 +178,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../routes/CartContext';
+import { calculatePricing } from '../../utils/pricing';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -211,8 +212,7 @@ export default function Cart() {
     setTimeout(() => setIsClearing(false), 500);
   };
 
-  const calculateTax = () => (cartTotal * 0.05).toFixed(2);
-  const calculateTotal = () => (cartTotal * 1.05).toFixed(2);
+  const pricing = calculatePricing(cartTotal);
 
   if (!cartItems || cartItems.length === 0) {
     return (
@@ -436,7 +436,7 @@ export default function Cart() {
               <div>
                 <h3 className="font-bold text-gray-800 mb-2">Fast & Free Delivery</h3>
                 <p className="text-gray-600 text-sm">
-                  🚚 Delivery within 2-4 hours • 📍 Free for orders above ₹300 • 🔄 Easy returns within 24 hours
+                  🚚 Delivery within 2-4 hours • 📍 Free for orders above ₹500 • 🔄 Easy returns within 24 hours
                 </p>
               </div>
             </div>
@@ -454,28 +454,28 @@ export default function Cart() {
             <div className="space-y-4 mb-6">
               <div className="flex justify-between">
                 <span className="text-gray-600">Subtotal ({cartCount} items)</span>
-                <span className="font-medium">₹{cartTotal}</span>
+                <span className="font-medium">₹{pricing.subtotalFormatted}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-600">Delivery Fee</span>
                 <span className="font-medium text-green-600">
-                  {cartTotal > 300 ? 'FREE' : '₹40'}
+                  {pricing.isFreeDelivery ? 'FREE' : `₹${pricing.deliveryFeeFormatted}`}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-600">GST & Taxes (5%)</span>
-                <span className="font-medium">₹{calculateTax()}</span>
+                <span className="font-medium">₹{pricing.taxFormatted}</span>
               </div>
-              {cartTotal < 300 && (
+              {!pricing.isFreeDelivery && (
                 <div className="text-sm text-amber-600 bg-amber-50 p-3 rounded-lg">
-                  Add ₹{300 - cartTotal} more for free delivery
+                  Add ₹{pricing.amountNeededForFreeDelivery.toFixed(2)} more for free delivery
                 </div>
               )}
 
               <div className="border-t pt-4">
                 <div className="flex justify-between text-lg font-bold">
                   <span>Total Amount</span>
-                  <span className="text-green-700">₹{calculateTotal()}</span>
+                  <span className="text-green-700">₹{pricing.totalFormatted}</span>
                 </div>
                 <p className="text-sm text-gray-500 mt-2">Inclusive of all taxes</p>
               </div>
