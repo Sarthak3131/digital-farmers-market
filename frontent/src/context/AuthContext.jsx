@@ -43,12 +43,17 @@ export const AuthProvider = ({ children }) => {
         checkAuth();
     }, []);
 
-    const login = async (email, password) => {
+    const login = async (email, password, expectedRole) => {
         try {
+            const payload = { email, password };
+            if (expectedRole) {
+                payload.expectedRole = expectedRole;
+            }
+
             const response = await fetch(`${API_URL}/auth/login`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email, password }),
+                body: JSON.stringify(payload),
             });
 
             const data = await response.json();

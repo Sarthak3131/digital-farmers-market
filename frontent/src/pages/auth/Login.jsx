@@ -51,7 +51,7 @@ export default function Login() {
     setLoading(true);
     setError('');
 
-    const result = await login(formData.email, formData.password);
+    const result = await login(formData.email, formData.password, role);
 
     if (result.success) {
       const targetRole = roles.find((r) => r.id === result.role);

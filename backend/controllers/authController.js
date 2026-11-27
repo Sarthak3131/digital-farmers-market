@@ -80,10 +80,16 @@ export const register = async (req, res) => {
 export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
+    const rawExpectedRole = req.body.expectedRole || req.body.role;
+    const expectedRole = typeof rawExpectedRole === "string" ? rawExpectedRole.toLowerCase().trim() : "";
 
     // SEC-07: Validate input types and presence
     if (!email || typeof email !== "string" || !email.trim() || !password || typeof password !== "string") {
       return res.status(400).json({ message: "Valid email and password strings are required" });
+    }
+
+    if (expectedRole && !["consumer", "farmer", "admin"].includes(expectedRole)) {
+      return res.status(400).json({ message: "Invalid portal role specified" });
     }
 
     const cleanEmail = email.toLowerCase().trim();
@@ -95,6 +101,13 @@ export const login = async (req, res) => {
 
     if (!user.isActive) {
       return res.status(403).json({ message: "Your account has been deactivated. Please contact support." });
+    }
+
+    // Role Enforcement: Compare expected portal against authenticated user's actual database role
+    if (expectedRole && user.role !== expectedRole) {
+      return res.status(403).json({
+        message: `Access denied: This account is not authorized for the ${expectedRole} portal.`
+      });
     }
 
     res.json({
