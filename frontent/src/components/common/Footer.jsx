@@ -28,6 +28,7 @@ export default function Footer() {
           <div>
             <h4 className="text-white font-bold text-sm uppercase tracking-wider mb-4">Marketplace</h4>
             <ul className="space-y-2 text-sm">
+              <li><Link to="/consumer/products" className="hover:text-emerald-400 transition-colors font-medium text-emerald-400/90">All Produce Catalog</Link></li>
               <li><Link to="/consumer/vegetables" className="hover:text-emerald-400 transition-colors">Vegetables</Link></li>
               <li><Link to="/consumer/fruits" className="hover:text-emerald-400 transition-colors">Fresh Fruits</Link></li>
               <li><Link to="/consumer/grains" className="hover:text-emerald-400 transition-colors">Grains & Cereals</Link></li>

@@ -1,42 +1,21 @@
-import { Outlet, useNavigate } from "react-router-dom";
-import { useState } from "react";
+import React from 'react';
+import { Outlet } from 'react-router-dom';
+import Navbar from '../components/common/Navbar';
+import Footer from '../components/common/Footer';
 
+/**
+ * ConsumerLayout
+ * Unified responsive layout wrapper for all consumer-facing marketplace routes.
+ * Provides sticky navigation header, main content Outlet, and platform footer.
+ */
 export default function ConsumerLayout() {
-  const navigate = useNavigate();
-
-  /* GLOBAL CART STATE */
-  const [cartItems, setCartItems] = useState([]);
-
-  /* ADD TO CART */
-  const addToCart = (item) => {
-    setCartItems(prev => {
-      const exists = prev.find(p => p.id === item.id);
-      if (exists) {
-        return prev.map(p =>
-          p.id === item.id ? { ...p, qty: p.qty + 1 } : p
-        );
-      }
-      return [...prev, { ...item, qty: 1 }];
-    });
-  };
-
-  /* REMOVE FROM CART */
-  const removeFromCart = (id) => {
-    setCartItems(prev => prev.filter(item => item.id !== id));
-  };
-
-  /* CLEAR CART AFTER ORDER */
-  const clearCart = () => setCartItems([]);
-
   return (
-    <Outlet
-      context={{
-        cartItems,
-        addToCart,
-        removeFromCart,
-        clearCart,
-        cartCount: cartItems.reduce((s, i) => s + i.qty, 0)
-      }}
-    />
+    <div className="min-h-screen flex flex-col bg-[#0f172a] font-sans overflow-x-hidden selection:bg-emerald-500 selection:text-white">
+      <Navbar />
+      <main className="flex-1 w-full max-w-full">
+        <Outlet />
+      </main>
+      <Footer />
+    </div>
   );
 }

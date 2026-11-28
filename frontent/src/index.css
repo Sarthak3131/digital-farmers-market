@@ -1,12 +1,41 @@
 @import "tailwindcss";
-* {
-  -webkit-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
-  user-select: none;
+
+@theme {
+  --color-brand-primary: #10b981;
+  --color-brand-forest: #15803d;
+  --color-brand-dark: #059669;
+  --color-brand-light: #34d399;
+
+  --color-surface-primary: #0f172a;
+  --color-surface-secondary: #1e293b;
+  --color-surface-card: #1e293b;
+  --color-surface-border: rgba(255, 255, 255, 0.1);
+  --color-surface-hover: rgba(255, 255, 255, 0.05);
+
+  --color-neutral-canvas: #0f172a;
+  --color-neutral-text-main: #ffffff;
+  --color-neutral-text-muted: #94a3b8;
+  --color-neutral-border: rgba(255, 255, 255, 0.1);
 }
+
+/* Allow normal text selection across the application */
+html, body {
+  -webkit-user-select: auto;
+  -moz-user-select: auto;
+  -ms-user-select: auto;
+  user-select: auto;
+}
+
 button, a {
   cursor: pointer;
+}
+
+/* Explicit text copyability for data, orders, tracking numbers, and form inputs */
+input, textarea, select, pre, code, .selectable-text {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
 }
 
 .nav {

@@ -1,28 +1,29 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ShoppingCart, Bell, MapPin, User, Menu, X, CheckCircle, Info, Gavel, PackageCheck } from 'lucide-react';
+import { ShoppingCart, Bell, MapPin, User, Menu, X, Gavel, PackageCheck, LogOut, ChevronRight, Store, Clock } from 'lucide-react';
 import { useCart } from '../../routes/CartContext';
-import { useLocation } from '../../context/LocationContext';
+import { useLocation as useGeoLocation } from '../../context/LocationContext';
 import { useAuth } from '../../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import WeatherWidget from '../weather/WeatherWidget';
 
 export default function Navbar() {
     const { cartCount } = useCart();
-    const { city, error: locationError } = useLocation();
-    const { user } = useAuth();
+    const { city, error: locationError } = useGeoLocation();
+    const { user, logout } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+
     const [showNotifications, setShowNotifications] = useState(false);
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
     const dropdownRef = useRef(null);
     const bellRef = useRef(null);
+    const drawerRef = useRef(null);
 
-    const [notifications, setNotifications] = useState([
-        { id: 1, title: "Produce Out for Delivery", msg: "Your fresh vegetables order is on the way with verified cold storage.", type: "delivery", time: "10 mins ago", read: false },
-        { id: 2, title: "Auction Lot Won", msg: "Your bid of ₹820 for Alphonso Mangoes (1 Dozen) was accepted!", type: "auction", time: "1 hr ago", read: false },
-        { id: 3, title: "New Harvest Added", msg: "Farmer Rajesh added 120 kg of Grade-A Roma Tomatoes.", type: "harvest", time: "3 hrs ago", read: false },
-    ]);
+    // Notifications state initialized truthfully empty (no fictional seed data)
+    const [notifications, setNotifications] = useState([]);
 
-    // Handle outside click & Escape key dismiss
+    // Handle outside click & Escape key dismiss for notification dropdown and mobile drawer
     useEffect(() => {
         function handleClickOutside(event) {
             if (
@@ -38,10 +39,11 @@ export default function Navbar() {
         function handleKeyDown(event) {
             if (event.key === "Escape") {
                 setShowNotifications(false);
+                setMobileMenuOpen(false);
             }
         }
 
-        if (showNotifications) {
+        if (showNotifications || mobileMenuOpen) {
             document.addEventListener("mousedown", handleClickOutside);
             document.addEventListener("keydown", handleKeyDown);
         }
@@ -50,7 +52,19 @@ export default function Navbar() {
             document.removeEventListener("mousedown", handleClickOutside);
             document.removeEventListener("keydown", handleKeyDown);
         };
-    }, [showNotifications]);
+    }, [showNotifications, mobileMenuOpen]);
+
+    // Prevent background scrolling while the mobile drawer is open
+    useEffect(() => {
+        if (mobileMenuOpen) {
+            document.body.style.overflow = "hidden";
+        } else {
+            document.body.style.overflow = "";
+        }
+        return () => {
+            document.body.style.overflow = "";
+        };
+    }, [mobileMenuOpen]);
 
     const markAllRead = () => {
         setNotifications(notifications.map(n => ({ ...n, read: true })));
@@ -58,45 +72,80 @@ export default function Navbar() {
 
     const unreadCount = notifications.filter(n => !n.read).length;
 
+    const handleNavigate = (path) => {
+        navigate(path);
+        setMobileMenuOpen(false);
+    };
+
+    const handleLogout = () => {
+        setMobileMenuOpen(false);
+        logout();
+        navigate('/');
+    };
+
+    const navLinks = [
+        { name: "Marketplace", path: "/consumer/products", icon: Store },
+        { name: "Live Auctions", path: "/consumer/auctions", icon: Gavel },
+        { name: "My Orders", path: "/consumer/orders", icon: PackageCheck },
+    ];
+
     return (
-        <header className="w-full relative z-[60] bg-[#0f172a]">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between py-4">
+        <header className="w-full relative z-[70] bg-[#0f172a] border-b border-white/5">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between py-3.5">
                 {/* Brand & Location */}
                 <div className="flex items-center gap-6">
-                    <h1
-                        className="text-2xl font-black tracking-tighter flex items-center gap-2 cursor-pointer select-none text-white hover:opacity-90 transition-opacity"
-                        onClick={() => navigate('/consumer/home')}
+                    <button
+                        type="button"
+                        className="text-2xl font-black tracking-tighter flex items-center gap-2 cursor-pointer select-none text-white hover:opacity-90 transition-opacity focus:outline-none"
+                        onClick={() => handleNavigate('/consumer/home')}
+                        aria-label="TerraFresh Home"
                     >
                         <span className="text-emerald-400 text-3xl">🌱</span>
-                        TerraFresh
-                    </h1>
+                        <span>TerraFresh</span>
+                    </button>
 
-                    <div className="hidden md:flex items-center gap-2 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10 text-sm text-gray-300 hover:bg-white/10 cursor-pointer transition-colors">
-                        <MapPin className={`w-4 h-4 ${locationError ? 'text-gray-500' : 'text-emerald-400'}`} />
+                    {/* Delivering to Pill */}
+                    <div className="hidden lg:flex items-center gap-2 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10 text-xs text-gray-300">
+                        <MapPin className={`w-3.5 h-3.5 ${locationError ? 'text-gray-500' : 'text-emerald-400'}`} />
                         <span>Delivering to: <span className="text-white font-bold">{locationError ? "Location Disabled" : city}</span></span>
                     </div>
 
-                    <div
-                        onClick={() => navigate('/consumer/auctions')}
-                        className="hidden md:flex items-center gap-2 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10 text-sm text-gray-300 hover:bg-white/10 hover:text-emerald-400 cursor-pointer transition-colors group"
-                    >
-                        <Gavel className="w-4 h-4 group-hover:text-emerald-400" />
-                        <span className="font-bold">Live Auctions</span>
-                    </div>
+                    {/* Desktop Primary Nav Links */}
+                    <nav className="hidden md:flex items-center gap-1.5 pl-2">
+                        {navLinks.map((item) => {
+                            const Icon = item.icon;
+                            const isActive = location.pathname === item.path;
+                            return (
+                                <button
+                                    key={item.path}
+                                    type="button"
+                                    onClick={() => handleNavigate(item.path)}
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                                        isActive
+                                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                            : "text-gray-300 hover:text-white hover:bg-white/5"
+                                    }`}
+                                >
+                                    <Icon className="w-3.5 h-3.5" />
+                                    <span>{item.name}</span>
+                                </button>
+                            );
+                        })}
+                    </nav>
                 </div>
 
                 {/* Center Widget (Weather) */}
-                <div className="hidden lg:block">
+                <div className="hidden xl:block">
                     <WeatherWidget />
                 </div>
 
                 {/* Right Actions */}
-                <div className="flex items-center gap-3 sm:gap-4 relative">
-
+                <div className="flex items-center gap-2.5 sm:gap-3 relative">
                     {/* Notification Bell & Dropdown */}
                     <div className="relative">
                         <button
                             ref={bellRef}
+                            type="button"
                             onClick={() => setShowNotifications(prev => !prev)}
                             aria-label="Toggle notifications"
                             aria-expanded={showNotifications}
@@ -110,11 +159,11 @@ export default function Navbar() {
                             )}
                         </button>
 
-                        {/* Anchored Notification Panel with guaranteed high z-index */}
+                        {/* Anchored Notification Panel */}
                         {showNotifications && (
                             <div
                                 ref={dropdownRef}
-                                className="absolute right-0 top-14 w-80 sm:w-96 bg-[#1e293b] border border-white/10 rounded-2xl shadow-2xl shadow-black/60 overflow-hidden z-[100] animate-fade-in-up"
+                                className="absolute right-0 top-14 w-80 sm:w-96 bg-[#1e293b] border border-white/10 rounded-2xl shadow-2xl shadow-black/60 overflow-hidden z-[100]"
                                 role="region"
                                 aria-label="Notifications"
                             >
@@ -128,6 +177,7 @@ export default function Navbar() {
                                         )}
                                     </div>
                                     <button
+                                        type="button"
                                         onClick={() => setShowNotifications(false)}
                                         className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors"
                                         aria-label="Close notifications"
@@ -139,7 +189,9 @@ export default function Navbar() {
                                 <div className="max-h-72 overflow-y-auto divide-y divide-white/5">
                                     {notifications.length === 0 ? (
                                         <div className="p-8 text-center text-gray-400 text-xs">
-                                            No new notifications
+                                            <Bell className="w-8 h-8 text-gray-600 mx-auto mb-2 opacity-50" />
+                                            <p className="font-semibold text-gray-300">No new notifications</p>
+                                            <p className="text-[11px] text-gray-500 mt-1">Order and harvest updates will appear here.</p>
                                         </div>
                                     ) : (
                                         notifications.map(n => (
@@ -155,7 +207,7 @@ export default function Navbar() {
                                                     ) : n.type === 'auction' ? (
                                                         <Gavel className="w-5 h-5 text-amber-400 mt-0.5 shrink-0" />
                                                     ) : (
-                                                        <CheckCircle className="w-5 h-5 text-blue-400 mt-0.5 shrink-0" />
+                                                        <Clock className="w-5 h-5 text-blue-400 mt-0.5 shrink-0" />
                                                     )}
                                                     <div className="flex-1">
                                                         <p className="font-bold text-xs text-white leading-tight">{n.title}</p>
@@ -168,53 +220,216 @@ export default function Navbar() {
                                     )}
                                 </div>
 
-                                <div className="p-3 text-center border-t border-white/10 bg-white/5">
-                                    <button
-                                        onClick={markAllRead}
-                                        className="text-xs text-emerald-400 font-bold hover:underline"
-                                    >
-                                        Mark all as read
-                                    </button>
-                                </div>
+                                {notifications.length > 0 && (
+                                    <div className="p-3 text-center border-t border-white/10 bg-white/5">
+                                        <button
+                                            type="button"
+                                            onClick={markAllRead}
+                                            className="text-xs text-emerald-400 font-bold hover:underline"
+                                        >
+                                            Mark all as read
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
 
                     {/* Cart Icon */}
                     <button
-                        onClick={() => navigate('/consumer/cart')}
+                        type="button"
+                        onClick={() => handleNavigate('/consumer/cart')}
                         className="relative p-2.5 rounded-xl text-gray-300 hover:text-white hover:bg-white/5 transition-colors group"
                         title="View Cart"
+                        aria-label={`Shopping cart with ${cartCount} items`}
                     >
-                        <ShoppingCart className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                        <ShoppingCart className="w-5 h-5 group-hover:scale-105 transition-transform" />
                         {cartCount > 0 && (
-                            <span className="absolute -top-1 -right-1 w-5 h-5 bg-emerald-500 text-black text-xs font-bold flex items-center justify-center rounded-full animate-bounce">
+                            <span className="absolute -top-1 -right-1 w-5 h-5 bg-emerald-500 text-black text-xs font-black flex items-center justify-center rounded-full shadow-lg shadow-emerald-500/20">
                                 {cartCount}
                             </span>
                         )}
                     </button>
 
-                    {/* Profile Button */}
+                    {/* Profile Button (Desktop) */}
                     <button
-                        onClick={() => navigate('/consumer/profile')}
-                        className="hidden md:flex items-center gap-2 pl-3 border-l border-white/10 group"
-                        title={user?.name || "Profile"}
+                        type="button"
+                        onClick={() => handleNavigate('/consumer/profile')}
+                        className="hidden md:flex items-center gap-2 pl-2 sm:pl-3 border-l border-white/10 group"
+                        title={user?.name ? `${user.name} (${user.role || 'consumer'})` : "Profile"}
+                        aria-label="User Profile"
                     >
-                        <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-emerald-400 to-blue-500 p-0.5">
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-400 to-blue-500 p-0.5">
                             <div className="w-full h-full rounded-full bg-[#0f172a] flex items-center justify-center overflow-hidden">
-                                <User className="w-4 h-4 text-white group-hover:text-emerald-400 transition-colors" />
+                                <User className="w-3.5 h-3.5 text-white group-hover:text-emerald-400 transition-colors" />
                             </div>
                         </div>
                     </button>
 
+                    {/* Mobile Hamburger Button */}
                     <button
-                        onClick={() => navigate('/consumer/profile')}
-                        className="md:hidden text-white p-2 hover:bg-white/5 rounded-xl"
+                        type="button"
+                        onClick={() => setMobileMenuOpen(prev => !prev)}
+                        className="md:hidden text-gray-300 hover:text-white p-2 hover:bg-white/5 rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                        aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+                        aria-expanded={mobileMenuOpen}
                     >
-                        <Menu className="w-5 h-5" />
+                        {mobileMenuOpen ? <X className="w-5 h-5 text-emerald-400" /> : <Menu className="w-5 h-5" />}
                     </button>
                 </div>
             </div>
+
+            {/* Mobile Navigation Drawer & Backdrop */}
+            {mobileMenuOpen && (
+                <div className="md:hidden fixed inset-0 z-[100] flex justify-end">
+                    {/* Backdrop */}
+                    <div
+                        className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+                        onClick={() => setMobileMenuOpen(false)}
+                        aria-hidden="true"
+                    />
+
+                    {/* Sliding Drawer Panel */}
+                    <div
+                        ref={drawerRef}
+                        className="relative w-80 max-w-[85vw] h-full bg-[#0f172a] border-l border-white/10 shadow-2xl flex flex-col z-[101] overflow-y-auto"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Mobile Navigation"
+                    >
+                        {/* Drawer Header */}
+                        <div className="p-5 border-b border-white/10 flex items-center justify-between bg-white/[0.02]">
+                            <div className="flex items-center gap-2">
+                                <span className="text-2xl">🌱</span>
+                                <span className="font-black text-lg text-white">TerraFresh</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setMobileMenuOpen(false)}
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
+                                aria-label="Close menu"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* User Account Quick View */}
+                        <div className="p-5 border-b border-white/10 bg-white/[0.01]">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-400 to-blue-500 p-0.5">
+                                    <div className="w-full h-full rounded-full bg-[#1e293b] flex items-center justify-center font-bold text-white text-sm">
+                                        {user?.name?.charAt(0) || 'U'}
+                                    </div>
+                                </div>
+                                <div className="overflow-hidden">
+                                    <p className="font-bold text-sm text-white truncate">{user?.name || "Consumer Account"}</p>
+                                    <p className="text-xs text-gray-400 truncate">{user?.email || "Signed in"}</p>
+                                </div>
+                            </div>
+
+                            {/* Location in Drawer */}
+                            <div className="mt-3.5 flex items-center gap-2 text-xs text-gray-300 bg-white/5 px-3 py-2 rounded-xl border border-white/5">
+                                <MapPin className={`w-3.5 h-3.5 ${locationError ? 'text-gray-500' : 'text-emerald-400'}`} />
+                                <span className="truncate">Delivering to: <strong className="text-white">{locationError ? "Location Disabled" : city}</strong></span>
+                            </div>
+                        </div>
+
+                        {/* Navigation Destinations */}
+                        <nav className="flex-1 p-4 space-y-1">
+                            <button
+                                type="button"
+                                onClick={() => handleNavigate('/consumer/home')}
+                                className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold text-gray-200 hover:text-white hover:bg-white/5 transition-colors text-left"
+                            >
+                                <span className="flex items-center gap-3">
+                                    <span className="text-base">🏡</span> Home
+                                </span>
+                                <ChevronRight className="w-4 h-4 text-gray-500" />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => handleNavigate('/consumer/products')}
+                                className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold text-gray-200 hover:text-white hover:bg-white/5 transition-colors text-left"
+                            >
+                                <span className="flex items-center gap-3">
+                                    <Store className="w-4 h-4 text-emerald-400" /> Browse Marketplace
+                                </span>
+                                <ChevronRight className="w-4 h-4 text-gray-500" />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => handleNavigate('/consumer/auctions')}
+                                className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold text-gray-200 hover:text-white hover:bg-white/5 transition-colors text-left"
+                            >
+                                <span className="flex items-center gap-3">
+                                    <Gavel className="w-4 h-4 text-amber-400" /> Live Auctions
+                                </span>
+                                <ChevronRight className="w-4 h-4 text-gray-500" />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => handleNavigate('/consumer/orders')}
+                                className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold text-gray-200 hover:text-white hover:bg-white/5 transition-colors text-left"
+                            >
+                                <span className="flex items-center gap-3">
+                                    <PackageCheck className="w-4 h-4 text-blue-400" /> My Orders
+                                </span>
+                                <ChevronRight className="w-4 h-4 text-gray-500" />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => handleNavigate('/consumer/cart')}
+                                className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold text-gray-200 hover:text-white hover:bg-white/5 transition-colors text-left"
+                            >
+                                <span className="flex items-center gap-3">
+                                    <ShoppingCart className="w-4 h-4 text-emerald-400" /> Cart
+                                </span>
+                                {cartCount > 0 && (
+                                    <span className="bg-emerald-500 text-black text-xs font-black px-2 py-0.5 rounded-full">
+                                        {cartCount}
+                                    </span>
+                                )}
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => handleNavigate('/consumer/profile')}
+                                className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold text-gray-200 hover:text-white hover:bg-white/5 transition-colors text-left"
+                            >
+                                <span className="flex items-center gap-3">
+                                    <User className="w-4 h-4 text-purple-400" /> Profile & Settings
+                                </span>
+                                <ChevronRight className="w-4 h-4 text-gray-500" />
+                            </button>
+                        </nav>
+
+                        {/* Drawer Footer Actions */}
+                        <div className="p-4 border-t border-white/10 bg-white/[0.01] space-y-2">
+                            {user?.role === 'admin' && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleNavigate('/admin')}
+                                    className="w-full py-2.5 px-3 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-bold transition-all text-center"
+                                >
+                                    Switch to Admin Portal
+                                </button>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={handleLogout}
+                                className="w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl text-xs font-bold transition-all"
+                            >
+                                <LogOut className="w-3.5 h-3.5" /> Sign Out
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </header>
     );
 }

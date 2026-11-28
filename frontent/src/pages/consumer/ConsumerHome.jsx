@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Search, ArrowRight, ShoppingBag, Star, TrendingUp, Gavel, Leaf, Droplets, Sun } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import Navbar from '../../components/common/Navbar';
 import MarketTicker from '../../components/consumer/MarketTicker';
 import FeaturedAuctions from '../../components/consumer/FeaturedAuctions';
-import { motion, useScroll, useTransform, useSpring } from 'framer-motion';
+import { motion, useScroll, useTransform } from 'framer-motion';
 import productService from '../../services/productService';
 
 import exoticCardImg from '../../assets/images/products/exotic_fruit_card.jpg';
@@ -81,8 +80,6 @@ export default function ConsumerHome() {
       </div>
 
       <div className="relative z-10">
-        <Navbar />
-
         {/* Market Ticker - Layered below navbar with controlled stacking context */}
         <div className="relative z-30 border-b border-white/5">
           <MarketTicker />
