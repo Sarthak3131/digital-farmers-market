@@ -81,6 +81,12 @@ const productSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Historical idempotency markers retained read-only for backward compatibility with pre-4D-D1B
+    // restorations. New transactional restorations record durable keys in StockRestorationLedger.
+    appliedRestorations: {
+      type: [String],
+      default: [],
+    },
   },
   { timestamps: true }
 );

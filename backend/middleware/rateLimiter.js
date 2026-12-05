@@ -96,10 +96,27 @@ export const globalApiLimiter = createRateLimiter({
   message: "Global rate limit exceeded. Please reduce request frequency."
 });
 
+// 5. KYC Submission & Document Access Limiters
+export const kycSubmitRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Too many KYC submission attempts. Please wait before retrying.",
+  keyGenerator: (req) => req.user?._id?.toString() || req.ip || "user_kyc_submit"
+});
+
+export const kycDocAccessRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: "Too many KYC document access requests. Please wait before retrying.",
+  keyGenerator: (req) => req.user?._id?.toString() || req.ip || "user_kyc_access"
+});
+
 // Programmatic reset helper for test suites (in-process only, no HTTP exposure)
 export const resetAllRateLimiters = () => {
   authRateLimiter.reset();
   orderRateLimiter.reset();
   bidRateLimiter.reset();
   globalApiLimiter.reset();
+  kycSubmitRateLimiter.reset();
+  kycDocAccessRateLimiter.reset();
 };

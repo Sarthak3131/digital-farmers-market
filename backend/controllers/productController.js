@@ -1,4 +1,6 @@
 import Product from "../models/Product.js";
+import Order from "../models/Order.js";
+import Auction from "../models/Auction.js";
 import mongoose from "mongoose";
 
 // Helper to escape regex special characters (SEC-07: Safe ReDoS prevention)
@@ -150,11 +152,15 @@ export const createProduct = async (req, res) => {
       return res.status(400).json({ message: "Product name is required" });
     }
 
-    if (price === undefined || price === null || isNaN(Number(price)) || Number(price) < 0) {
+    if (price === undefined || price === null || isNaN(Number(price)) || Number(price) <= 0) {
       return res.status(400).json({ message: "Valid positive price is required" });
     }
 
-    const numStock = stock !== undefined ? Math.max(0, Number(stock)) : 50;
+    if (stock !== undefined && (isNaN(Number(stock)) || Number(stock) < 0)) {
+      return res.status(400).json({ message: "Stock cannot be negative" });
+    }
+
+    const numStock = stock !== undefined ? Number(stock) : 50;
 
     let computedStatus = "available";
     if (numStock <= 0) computedStatus = "sold_out";
@@ -223,16 +229,29 @@ export const updateProduct = async (req, res) => {
       status,
     } = req.body;
 
-    if (name) product.name = name.trim();
+    if (name !== undefined) {
+      if (!name || name.trim() === "") {
+        return res.status(400).json({ message: "Product name cannot be empty" });
+      }
+      product.name = name.trim();
+    }
     if (description !== undefined) product.description = description.trim();
     if (category) product.category = category;
-    if (price !== undefined && !isNaN(Number(price))) product.price = Number(price);
+    if (price !== undefined) {
+      if (isNaN(Number(price)) || Number(price) <= 0) {
+        return res.status(400).json({ message: "Valid positive price is required" });
+      }
+      product.price = Number(price);
+    }
     if (unit) product.unit = unit;
     if (grade) product.grade = grade;
     if (images && Array.isArray(images)) product.images = images;
 
-    if (stock !== undefined && !isNaN(Number(stock))) {
-      product.stock = Math.max(0, Number(stock));
+    if (stock !== undefined) {
+      if (isNaN(Number(stock)) || Number(stock) < 0) {
+        return res.status(400).json({ message: "Stock cannot be negative" });
+      }
+      product.stock = Number(stock);
       if (product.stock <= 0) product.status = "sold_out";
       else if (product.stock < 10) product.status = "low_stock";
       else product.status = "available";
@@ -274,6 +293,44 @@ export const deleteProduct = async (req, res) => {
       req.user.role !== "admin"
     ) {
       return res.status(403).json({ message: "Not authorized to delete this product" });
+    }
+
+    // Safety check: Prevent deleting product referenced by active auctions
+    const activeAuction = await Auction.findOne({ product: id, status: "active" });
+    if (activeAuction) {
+      return res.status(400).json({
+        message: "Cannot delete product with an active auction lot. Please complete or cancel the auction first."
+      });
+    }
+
+    // Safety check: Prevent deleting product in active orders awaiting fulfillment
+    const activeOrder = await Order.findOne({
+      "items.product": id,
+      status: { $in: ["pending", "processing", "shipped"] }
+    });
+    if (activeOrder) {
+      return res.status(400).json({
+        message: "Cannot delete product with active orders awaiting fulfillment. Please complete fulfillment first."
+      });
+    }
+
+    // Safety check: Prevent deleting product referenced by cancelled orders awaiting stock restoration
+    const pendingRestorationOrder = await Order.findOne({
+      status: "cancelled",
+      stockRestorationStatus: { $in: ["pending", "failed", "in_progress"] },
+      items: {
+        $elemMatch: {
+          product: id,
+          stockRestorationState: { $nin: ["restored", "product_missing", "legacy_reconciled"] },
+        },
+      },
+    }).select("_id trackingId stockRestorationStatus");
+    if (pendingRestorationOrder) {
+      return res.status(409).json({
+        code: "PENDING_STOCK_RESTORATION",
+        message:
+          "Cannot delete product while cancelled order(s) have pending or incomplete stock restoration for this product.",
+      });
     }
 
     await Product.findByIdAndDelete(id);

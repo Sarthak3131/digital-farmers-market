@@ -7,6 +7,7 @@ import Product from "../models/Product.js";
 import Order from "../models/Order.js";
 import Auction from "../models/Auction.js";
 import Bid from "../models/Bid.js";
+import KycApplication from "../models/KycApplication.js";
 
 dotenv.config();
 
@@ -68,5 +69,26 @@ describe("PERF-01: Justified MongoDB Indexes", () => {
     const bidIdxNames = bidIndexes.map((idx) => idx.name);
 
     assert.ok(bidIdxNames.includes("auction_1_createdAt_-1"), "Bid history compound index must exist");
+  });
+
+  test("KycApplication schema defines unique { farmer: 1 } index and compound review indexes in isolated test DB", async () => {
+    const isolatedDb = mongoose.connection.useDb("terrafresh_perf01_kyc_isolated");
+    const IsolatedKyc = isolatedDb.model("KycApplication", KycApplication.schema);
+
+    try {
+      // Create indexes only in the isolated test database (never call syncIndexes on production collections)
+      await IsolatedKyc.createIndexes();
+      const kycIndexes = await IsolatedKyc.collection.indexes();
+
+      const farmerIdx = kycIndexes.find((idx) => idx.key && idx.key.farmer === 1);
+      assert.ok(farmerIdx, "KycApplication { farmer: 1 } index must exist");
+      assert.strictEqual(farmerIdx.unique, true, "KycApplication { farmer: 1 } index must enforce unique: true");
+
+      const indexNames = kycIndexes.map((idx) => idx.name);
+      assert.ok(indexNames.includes("status_1_submittedAt_-1"), "KYC queue status index must exist");
+      assert.ok(indexNames.includes("reviewedBy_1_reviewedAt_-1"), "KYC audit reviewer index must exist");
+    } finally {
+      await isolatedDb.dropDatabase();
+    }
   });
 });

@@ -6,12 +6,14 @@ import Product from "../models/Product.js";
 import User from "../models/User.js";
 import Order from "../models/Order.js";
 import jwt from "jsonwebtoken";
+import { startIsolatedReplicaSetApp } from "./helpers/rsTestServer.js";
 
 dotenv.config();
 
-const BASE_URL = "http://127.0.0.1:5000";
+let BASE_URL = "http://127.0.0.1:5000";
 
 describe("SEC-03: Inventory Overselling & Multi-Product Atomic Deduction", () => {
+  let rsHarness = null;
   let buyerToken;
   let buyerUser;
   let sellerUser;
@@ -19,13 +21,29 @@ describe("SEC-03: Inventory Overselling & Multi-Product Atomic Deduction", () =>
   let testProduct2;
 
   before(async () => {
-    if (mongoose.connection.readyState === 0) {
+    let useLocalRs = true;
+    try {
+      const hRes = await fetch("http://127.0.0.1:5000/api/health");
+      const hData = await hRes.json();
+      if (hData.transactionsSupported === true) useLocalRs = false;
+    } catch {
+      useLocalRs = true;
+    }
+
+    if (useLocalRs) {
+      rsHarness = await startIsolatedReplicaSetApp({ dbName: "terrafresh_sec03_rs" });
+      BASE_URL = rsHarness.baseUrl;
+    } else if (mongoose.connection.readyState === 0) {
       await mongoose.connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/digital-farmers-market");
     }
 
     // Fetch or create users
-    sellerUser = await User.findOne({ role: "farmer" });
-    buyerUser = await User.findOne({ role: "consumer" });
+    sellerUser =
+      (await User.findOne({ role: "farmer" })) ||
+      (await User.create({ name: "SEC03 Farmer", email: "sec03_farmer@test.com", password: "Password123!", role: "farmer" }));
+    buyerUser =
+      (await User.findOne({ role: "consumer" })) ||
+      (await User.create({ name: "SEC03 Buyer", email: "sec03_buyer@test.com", password: "Password123!", role: "consumer" }));
 
     assert.ok(sellerUser, "Farmer user should exist");
     assert.ok(buyerUser, "Consumer user should exist");
@@ -43,7 +61,11 @@ describe("SEC-03: Inventory Overselling & Multi-Product Atomic Deduction", () =>
     if (testProduct2) await Product.findByIdAndDelete(testProduct2._id);
     await Product.deleteMany({ name: /^SEC-03/ });
     await Order.deleteMany({ "shippingAddress.instructions": "SEC-03-TEST" });
-    await mongoose.disconnect();
+    if (rsHarness) {
+      await rsHarness.stop();
+    } else {
+      await mongoose.disconnect();
+    }
   });
 
   test("Concurrent requests for last-item stock do not oversell into negative numbers", async () => {

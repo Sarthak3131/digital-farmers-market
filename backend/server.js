@@ -14,10 +14,27 @@ import auctionRoutes from "./routes/auctionRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
+import farmerRoutes from "./routes/farmerRoutes.js";
+import {
+  recoverPendingOrderRestorations,
+  runBoundedStartupRecovery,
+  getRecoveryOperationalStatus,
+  isTransactionSupportedTopology,
+  beginRecoveryShutdown,
+  waitForActiveRecoverySweep,
+} from "./controllers/orderController.js";
+import {
+  recoverPendingKycCleanupTasks,
+  runBoundedKycCleanupRecovery,
+  getKycCleanupOperationalStatusWithCounts,
+  beginKycCleanupShutdown,
+  waitForActiveKycCleanupSweep,
+} from "./controllers/adminKycController.js";
+import { createGracefulShutdownHandler } from "./utils/gracefulShutdown.js";
 import { notFound, errorHandler } from "./middleware/errorMiddleware.js";
 import { globalApiLimiter } from "./middleware/rateLimiter.js";
 import { mongoSanitize } from "./middleware/mongoSanitize.js";
-import { validateEnv } from "./config/validateEnv.js";
+import { validateEnv, assertProductionReplicaSetTopology } from "./config/validateEnv.js";
 
 dotenv.config();
 
@@ -92,20 +109,33 @@ app.get("/health", (req, res) => {
   });
 });
 
-// Application Readiness Probe (verifies database connectivity)
-app.get("/api/health", (req, res) => {
+// Application Readiness Probe (verifies database connectivity, stock recovery & KYC cleanup status)
+app.get("/api/health", async (req, res) => {
   const isDbReady = mongoose.connection.readyState === 1;
   if (!isDbReady) {
     return res.status(503).json({
       status: "unhealthy",
       database: "disconnected",
+      kycCleanupRecovery: await getKycCleanupOperationalStatusWithCounts(),
       timestamp: new Date().toISOString()
     });
   }
 
+  const stockRecovery = getRecoveryOperationalStatus();
+  const kycCleanupRecovery = await getKycCleanupOperationalStatusWithCounts();
+  const isDegraded =
+    kycCleanupRecovery.status === "degraded" ||
+    kycCleanupRecovery.status === "timed_out" ||
+    kycCleanupRecovery.status === "unavailable" ||
+    stockRecovery.state === "degraded" ||
+    stockRecovery.state === "timed_out";
+
   res.status(200).json({
-    status: "healthy",
+    status: isDegraded ? "degraded" : "healthy",
     database: "connected",
+    transactionsSupported: isTransactionSupportedTopology(),
+    stockRecovery,
+    kycCleanupRecovery,
     timestamp: new Date().toISOString()
   });
 });
@@ -119,6 +149,7 @@ app.use("/api/auctions", auctionRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/farmer", farmerRoutes);
 
 // Global Error Handling Middleware
 app.use(notFound);
@@ -201,12 +232,60 @@ io.on("connection", (socket) => {
 
 // Start Server & Lifecycle Management
 let serverInstance = null;
+let recoveryInterval = null;
+let periodicRecoveryAbortController = null;
 let isShuttingDown = false;
+
+const STARTUP_RECOVERY_TIMEOUT_MS = Math.max(
+  1000,
+  Number(process.env.STARTUP_RECOVERY_TIMEOUT_MS) || 10000
+);
+const RECOVERY_SWEEP_INTERVAL_MS = Math.max(
+  5000,
+  Number(process.env.RECOVERY_SWEEP_INTERVAL_MS) || 30000
+);
 
 const startServer = async () => {
   try {
     await connectDB();
     console.log("MongoDB Connected");
+
+    // Step 4D-E5F: Enforce transaction-capable Replica Set topology in production
+    assertProductionReplicaSetTopology(isTransactionSupportedTopology());
+
+    // Step 4D-D1C & E5B: Await bounded startup recovery BEFORE accepting HTTP traffic
+    await runBoundedStartupRecovery({ timeoutMs: STARTUP_RECOVERY_TIMEOUT_MS });
+    await runBoundedKycCleanupRecovery({ timeoutMs: STARTUP_RECOVERY_TIMEOUT_MS });
+
+    // Schedule periodic resumable recovery sweep (skipIfRunning prevents overlap with timed-out startup sweep)
+    recoveryInterval = setInterval(() => {
+      if (isShuttingDown || mongoose.connection.readyState !== 1) return;
+      if (!periodicRecoveryAbortController || periodicRecoveryAbortController.signal.aborted) {
+        periodicRecoveryAbortController = new AbortController();
+      }
+      const sweepSignal = periodicRecoveryAbortController.signal;
+
+      if (isTransactionSupportedTopology()) {
+        recoverPendingOrderRestorations({
+          batchSize: 50,
+          respectBackoff: true,
+          maxDurationMs: 15000,
+          signal: sweepSignal,
+          skipIfRunning: true,
+        }).catch((err) => {
+          console.error("Periodic stock restoration sweep warning:", err.message);
+        });
+      }
+      recoverPendingKycCleanupTasks({
+        limit: 25,
+        maxDurationMs: 15000,
+        signal: sweepSignal,
+        skipIfRunning: true,
+      }).catch((err) => {
+        console.error("Periodic KYC cleanup recovery sweep warning:", err.message);
+      });
+    }, RECOVERY_SWEEP_INTERVAL_MS);
+    recoveryInterval.unref();
 
     const PORT = process.env.PORT || 5000;
     serverInstance = httpServer.listen(PORT, "0.0.0.0", () =>
@@ -218,49 +297,57 @@ const startServer = async () => {
   }
 };
 
+const SHUTDOWN_RECOVERY_GRACE_MS = Math.min(
+  5000,
+  Math.max(500, Number(process.env.SHUTDOWN_RECOVERY_GRACE_MS) || 3000)
+);
+
 // Graceful Shutdown Handler for Container Orchestration (SIGTERM / SIGINT)
+const shutdownHandler = createGracefulShutdownHandler({
+  getIo: () => io,
+  getServerInstance: () => serverInstance,
+  getRecoveryInterval: () => recoveryInterval,
+  clearRecoveryInterval: (interval) => {
+    clearInterval(interval);
+    recoveryInterval = null;
+    isShuttingDown = true;
+    if (periodicRecoveryAbortController) {
+      periodicRecoveryAbortController.abort();
+      periodicRecoveryAbortController = null;
+    }
+  },
+  beginRecoveryShutdown: () => {
+    isShuttingDown = true;
+    if (periodicRecoveryAbortController) {
+      periodicRecoveryAbortController.abort();
+      periodicRecoveryAbortController = null;
+    }
+    beginRecoveryShutdown();
+    beginKycCleanupShutdown();
+  },
+  waitForActiveRecoverySweep: async (graceMs) => {
+    const [orderRes, kycRes] = await Promise.all([
+      waitForActiveRecoverySweep(graceMs),
+      waitForActiveKycCleanupSweep(graceMs),
+    ]);
+    return {
+      waited: Boolean(orderRes?.waited || kycRes?.waited),
+      completed: Boolean(
+        (orderRes?.completed ?? Boolean(orderRes)) &&
+          (kycRes?.completed ?? Boolean(kycRes))
+      ),
+      timedOut: Boolean(orderRes?.timedOut || kycRes?.timedOut),
+      orderRecovery: orderRes,
+      kycCleanupRecovery: kycRes,
+    };
+  },
+  closeDatabase: () => mongoose.connection.close(false),
+  recoveryGraceMs: SHUTDOWN_RECOVERY_GRACE_MS,
+  forceTimeoutMs: 10000,
+});
+
 export const handleShutdown = (signal = "SIGTERM", callback) => {
-  if (isShuttingDown) return;
-  isShuttingDown = true;
-  console.log(`\nReceived ${signal}. Initiating graceful shutdown...`);
-
-  // Bounded force shutdown timeout (10 seconds)
-  const forceTimer = setTimeout(() => {
-    console.error("Graceful shutdown timed out. Forcing process exit.");
-    if (callback) callback(new Error("Shutdown timeout"));
-    process.exit(1);
-  }, 10000);
-  forceTimer.unref();
-
-  // 1. Close Socket.io connections
-  try {
-    io.close(() => console.log("Socket.io connections closed."));
-  } catch (ioErr) {
-    console.warn("Socket.io close warning:", ioErr.message);
-  }
-
-  // 2. Stop accepting new HTTP connections and wait for pending requests
-  if (serverInstance) {
-    serverInstance.close(async () => {
-      console.log("HTTP server closed.");
-      // 3. Disconnect MongoDB
-      try {
-        await mongoose.connection.close(false);
-        console.log("MongoDB connection closed cleanly.");
-        clearTimeout(forceTimer);
-        if (callback) callback(null);
-        else process.exit(0);
-      } catch (dbErr) {
-        console.error("Error closing MongoDB connection:", dbErr);
-        if (callback) callback(dbErr);
-        else process.exit(1);
-      }
-    });
-  } else {
-    clearTimeout(forceTimer);
-    if (callback) callback(null);
-    else process.exit(0);
-  }
+  shutdownHandler(signal, callback);
 };
 
 process.on("SIGTERM", () => handleShutdown("SIGTERM"));

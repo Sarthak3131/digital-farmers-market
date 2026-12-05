@@ -6,12 +6,14 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import Product from "../models/Product.js";
 import Order from "../models/Order.js";
+import { startIsolatedReplicaSetApp } from "./helpers/rsTestServer.js";
 
 dotenv.config();
 
-const BASE_URL = "http://127.0.0.1:5000";
+let BASE_URL = "http://127.0.0.1:5000";
 
 describe("SEC-02: Payment Lifecycle & Mock Gateway Mode", () => {
+  let rsHarness = null;
   let buyerToken;
   let otherBuyerToken;
   let buyerUser;
@@ -21,14 +23,30 @@ describe("SEC-02: Payment Lifecycle & Mock Gateway Mode", () => {
   let createdOrderId;
 
   before(async () => {
-    if (mongoose.connection.readyState === 0) {
+    let useLocalRs = true;
+    try {
+      const hRes = await fetch("http://127.0.0.1:5000/api/health");
+      const hData = await hRes.json();
+      if (hData.transactionsSupported === true) useLocalRs = false;
+    } catch {
+      useLocalRs = true;
+    }
+
+    if (useLocalRs) {
+      rsHarness = await startIsolatedReplicaSetApp({ dbName: "terrafresh_sec02_rs" });
+      BASE_URL = rsHarness.baseUrl;
+    } else if (mongoose.connection.readyState === 0) {
       await mongoose.connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/digital-farmers-market");
     }
 
     const secret = process.env.JWT_SECRET || "your_jwt_secret_key_here_change_in_production";
 
-    buyerUser = await User.findOne({ role: "consumer" });
-    sellerUser = await User.findOne({ role: "farmer" });
+    buyerUser =
+      (await User.findOne({ role: "consumer" })) ||
+      (await User.create({ name: "SEC02 Buyer", email: "sec02_buyer@test.com", password: "Password123!", role: "consumer" }));
+    sellerUser =
+      (await User.findOne({ role: "farmer" })) ||
+      (await User.create({ name: "SEC02 Seller", email: "sec02_seller@test.com", password: "Password123!", role: "farmer" }));
 
     // Create a second consumer to test authorization
     otherBuyerUser = await User.create({
@@ -57,7 +75,11 @@ describe("SEC-02: Payment Lifecycle & Mock Gateway Mode", () => {
     if (otherBuyerUser) await User.findByIdAndDelete(otherBuyerUser._id);
     if (testProduct) await Product.findByIdAndDelete(testProduct._id);
     if (createdOrderId) await Order.findByIdAndDelete(createdOrderId);
-    await mongoose.disconnect();
+    if (rsHarness) {
+      await rsHarness.stop();
+    } else {
+      await mongoose.disconnect();
+    }
   });
 
   test("Card/UPI orders are created with paymentStatus 'pending', NEVER prematurely 'completed'", async () => {

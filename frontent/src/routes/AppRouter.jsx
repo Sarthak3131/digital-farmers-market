@@ -35,6 +35,7 @@ import Earnings from "../pages/farmer/Earnings";
 import FarmerProfile from "../pages/farmer/Profile";
 import Verification from "../pages/farmer/Verification";
 import MyProducts from "../pages/farmer/MyProducts";
+import AddProduct from "../pages/farmer/AddProduct";
 import FarmerOrders from "../pages/farmer/FarmerOrders";
 import FarmerBuying from "../pages/farmer/FarmerBuying";
 import FarmerSeeds from "../pages/farmer/market/FarmerSeeds";
@@ -114,12 +115,14 @@ export default function AppRouter() {
             <Route element={<ProtectedRoute allowedRoles={['farmer', 'admin']} />}>
               <Route path="/farmer" element={<FarmerLayout />}>
                 <Route index element={<FarmerDashboard />} />
-                <Route path="inventory" element={<FarmerBidding />} />
+                <Route path="inventory" element={<Navigate to="/farmer/products" replace />} />
                 <Route path="live" element={<FarmerBidding />} />
                 <Route path="earnings" element={<Earnings />} />
                 <Route path="profile" element={<FarmerProfile />} />
                 <Route path="verification" element={<Verification />} />
                 <Route path="products" element={<MyProducts />} />
+                <Route path="products/new" element={<AddProduct />} />
+                <Route path="products/add" element={<Navigate to="/farmer/products/new" replace />} />
                 <Route path="orders" element={<FarmerOrders />} />
                 <Route path="buy" element={<FarmerBuying />} >
                   <Route path="seeds" element={<FarmerSeeds />} />

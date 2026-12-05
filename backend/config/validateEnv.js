@@ -3,6 +3,39 @@
  * Enforces security requirements in production while preserving seamless local development.
  * Never logs raw secrets or sensitive credentials.
  */
+export const KYC_ENV_KEYS = [
+  "KYC_STORAGE_BUCKET",
+  "KYC_STORAGE_REGION",
+  "KYC_STORAGE_ACCESS_KEY_ID",
+  "KYC_STORAGE_SECRET_ACCESS_KEY",
+];
+
+export const validateKycStorageEnv = ({ requireConfigured = false } = {}) => {
+  const bucket = process.env.KYC_STORAGE_BUCKET?.trim();
+  const region = process.env.KYC_STORAGE_REGION?.trim();
+  const accessKeyId = process.env.KYC_STORAGE_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.KYC_STORAGE_SECRET_ACCESS_KEY?.trim();
+
+  const anySet = Boolean(bucket || region || accessKeyId || secretAccessKey);
+  const errors = [];
+
+  if (requireConfigured || anySet) {
+    if (!bucket) errors.push("Missing required environment variable: KYC_STORAGE_BUCKET");
+    if (!region) errors.push("Missing required environment variable: KYC_STORAGE_REGION");
+    else if (region !== "ap-south-1") {
+      errors.push("Invalid KYC_STORAGE_REGION: must be set to ap-south-1.");
+    }
+    if (!accessKeyId) {
+      errors.push("Missing required environment variable: KYC_STORAGE_ACCESS_KEY_ID");
+    }
+    if (!secretAccessKey) {
+      errors.push("Missing required environment variable: KYC_STORAGE_SECRET_ACCESS_KEY");
+    }
+  }
+
+  return errors;
+};
+
 export const validateEnv = () => {
   const isProduction = process.env.NODE_ENV === "production";
   const errors = [];
@@ -35,6 +68,15 @@ export const validateEnv = () => {
     } else if (CLIENT_URL === "*") {
       errors.push("Insecure CLIENT_URL: Wildcard '*' is prohibited in production mode.");
     }
+
+    // 4. KYC S3 validation: fail if partially configured; warn if KYC storage is not provisioned yet
+    const kycErrors = validateKycStorageEnv({ requireConfigured: false });
+    errors.push(...kycErrors);
+    if (kycErrors.length === 0 && !process.env.KYC_STORAGE_BUCKET?.trim()) {
+      console.warn(
+        "⚠️  [PROD WARNING] KYC S3 storage env vars are not configured; KYC upload/access endpoints will return 503."
+      );
+    }
   } else {
     // Development / Test warnings
     if (!MONGO_URI) {
@@ -51,6 +93,22 @@ export const validateEnv = () => {
     throw new Error(errorMsg);
   }
 
+  return true;
+};
+
+/**
+ * Enforces a transaction-capable MongoDB Replica Set when running in production so
+ * KYC uploads, admin review decisions, and farmer deletions rely on ACID transactions.
+ */
+export const assertProductionReplicaSetTopology = (isTransactionSupported) => {
+  if (process.env.NODE_ENV === "production" && !isTransactionSupported) {
+    const msg =
+      "Production KYC operations require a transaction-capable MongoDB Replica Set topology; Standalone MongoDB is prohibited.";
+    console.error(`❌ ${msg}`);
+    const err = new Error(msg);
+    err.code = "REPLICA_SET_REQUIRED";
+    throw err;
+  }
   return true;
 };
 

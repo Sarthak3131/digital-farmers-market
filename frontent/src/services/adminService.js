@@ -46,19 +46,73 @@ export const adminService = {
     return res.data;
   },
 
-  // Farmer KYC Verification
+  // Farmer KYC Verification (Legacy User-level + Step 4D-E3-C KycApplication Queue)
   getPendingFarmers: async (token) => {
     const res = await axios.get(`${API_URL}/farmers/pending`, getAuthConfig(token));
     return res.data;
   },
 
-  verifyFarmer: async (farmerId, token) => {
-    const res = await axios.put(`${API_URL}/farmers/${farmerId}/verify`, {}, getAuthConfig(token));
+  verifyFarmer: async (farmerId, noteOrToken, maybeToken) => {
+    const hasNoteObj = noteOrToken && typeof noteOrToken === "object";
+    const payload = hasNoteObj ? noteOrToken : {};
+    const token = hasNoteObj ? maybeToken : noteOrToken;
+    const res = await axios.put(`${API_URL}/farmers/${farmerId}/verify`, payload, getAuthConfig(token));
     return res.data;
   },
 
-  rejectFarmer: async (farmerId, token) => {
-    const res = await axios.put(`${API_URL}/farmers/${farmerId}/reject`, {}, getAuthConfig(token));
+  rejectFarmer: async (farmerId, reasonOrToken, maybeToken) => {
+    const payload =
+      typeof reasonOrToken === "object" && reasonOrToken !== null
+        ? reasonOrToken
+        : typeof maybeToken === "string" && typeof reasonOrToken === "string"
+        ? { reason: reasonOrToken }
+        : {};
+    const token =
+      maybeToken !== undefined
+        ? maybeToken
+        : typeof reasonOrToken === "string"
+        ? reasonOrToken
+        : undefined;
+    const res = await axios.put(`${API_URL}/farmers/${farmerId}/reject`, payload, getAuthConfig(token));
+    return res.data;
+  },
+
+  getKycApplications: async (params = {}, token) => {
+    const res = await axios.get(`${API_URL}/kyc`, {
+      ...getAuthConfig(token),
+      params,
+    });
+    return res.data;
+  },
+
+  getKycApplication: async (applicationId, token) => {
+    const res = await axios.get(`${API_URL}/kyc/${applicationId}`, getAuthConfig(token));
+    return res.data;
+  },
+
+  getKycDocumentAccessUrl: async (applicationId, docId, token) => {
+    const res = await axios.get(
+      `${API_URL}/kyc/${applicationId}/documents/${docId}/access`,
+      getAuthConfig(token)
+    );
+    return res.data;
+  },
+
+  approveKycApplication: async (applicationId, payload = {}, token) => {
+    const res = await axios.put(
+      `${API_URL}/kyc/${applicationId}/approve`,
+      payload,
+      getAuthConfig(token)
+    );
+    return res.data;
+  },
+
+  rejectKycApplication: async (applicationId, payload = {}, token) => {
+    const res = await axios.put(
+      `${API_URL}/kyc/${applicationId}/reject`,
+      payload,
+      getAuthConfig(token)
+    );
     return res.data;
   },
 

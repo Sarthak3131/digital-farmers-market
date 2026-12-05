@@ -1,10 +1,18 @@
+import mongoose from "mongoose";
 import User from "../models/User.js";
+import KycApplication from "../models/KycApplication.js";
 import Order from "../models/Order.js";
 import Auction from "../models/Auction.js";
 import Product from "../models/Product.js";
 import Dispute from "../models/Dispute.js";
 import SystemConfig from "../models/SystemConfig.js";
 import Notification from "../models/Notification.js";
+import {
+  executeKycReviewDecision,
+  executeSafeFarmerDeletion,
+  parseApprovalNote,
+  parseRejectionReason,
+} from "./adminKycController.js";
 
 // Helper to round numbers
 const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
@@ -41,14 +49,15 @@ export const getAllUsers = async (req, res) => {
   }
 };
 
-// @desc    Get pending farmer verifications
+// @desc    Get pending farmer verifications (only Farmers with pending_review status)
 // @route   GET /api/admin/farmers/pending
 // @access  Private/Admin
 export const getPendingFarmers = async (req, res) => {
   try {
     const farmers = await User.find({
       role: "farmer",
-      isVerified: false
+      isVerified: false,
+      kycStatus: "pending_review"
     }).select("-password").sort({ createdAt: -1 });
 
     res.json(farmers);
@@ -98,24 +107,76 @@ export const toggleUserStatus = async (req, res) => {
   }
 };
 
-// @desc    Verify farmer (Approve KYC)
+// @desc    Verify farmer (Approve KYC — delegates to KycApplication review when present, preserves legacy User-only fallback)
 // @route   PUT /api/admin/farmers/:id/verify
 // @access  Private/Admin
 export const verifyFarmer = async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
-    if (!user || user.role !== "farmer") {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid farmer identifier" });
+    }
+
+    const noteRes = parseApprovalNote(req.body);
+    if (noteRes.error) {
+      return res.status(400).json({ message: noteRes.error });
+    }
+
+    const existingApp = await KycApplication.findOne({ farmer: req.params.id }).lean();
+    if (existingApp) {
+      const result = await executeKycReviewDecision({
+        req,
+        existingApp,
+        decision: "verified",
+        reason: noteRes.value,
+      });
+      return res.status(result.statusCode).json(result.payload);
+    }
+
+    const legacySnapshot = await User.findOne({
+      _id: req.params.id,
+      role: "farmer",
+    })
+      .select("_id role deletionStatus documents")
+      .lean();
+
+    if (!legacySnapshot) {
       return res.status(404).json({ message: "Farmer profile not found" });
     }
-
-    user.isVerified = true;
-    if (user.documents && Array.isArray(user.documents)) {
-      user.documents.forEach((doc) => {
-        doc.status = "valid";
-      });
+    if (legacySnapshot.deletionStatus === "deleting") {
+      return res.status(409).json({ message: "Farmer deletion is already in progress." });
     }
 
-    await user.save();
+    const updateSet = {
+      isVerified: true,
+      kycStatus: "verified",
+    };
+    if (Array.isArray(legacySnapshot.documents) && legacySnapshot.documents.length > 0) {
+      updateSet["documents.$[].status"] = "valid";
+    }
+
+    const user = await User.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        role: "farmer",
+        deletionStatus: { $ne: "deleting" },
+      },
+      { $set: updateSet },
+      { new: true }
+    );
+
+    if (!user) {
+      const currentUser = await User.findById(req.params.id)
+        .select("_id role deletionStatus")
+        .lean();
+      if (
+        currentUser &&
+        currentUser.role === "farmer" &&
+        currentUser.deletionStatus === "deleting"
+      ) {
+        return res.status(409).json({ message: "Farmer deletion is already in progress." });
+      }
+      return res.status(404).json({ message: "Farmer profile not found" });
+    }
 
     // Broadcast notification
     const io = req.app.get("io");
@@ -134,18 +195,42 @@ export const verifyFarmer = async (req, res) => {
       "/admin/farmer-verification"
     );
 
-    res.json({ message: `Farmer "${user.name}" verified successfully`, isVerified: true });
+    res.json({
+      message: `Farmer "${user.name}" verified successfully`,
+      isVerified: true,
+      kycStatus: "verified"
+    });
   } catch (error) {
     console.error("Verify Farmer Error:", error);
     res.status(500).json({ message: "Failed to verify farmer application" });
   }
 };
 
-// @desc    Reject farmer application
+// @desc    Reject farmer application (delegates to KycApplication review when present, preserves legacy User-only fallback)
 // @route   PUT /api/admin/farmers/:id/reject
 // @access  Private/Admin
 export const rejectFarmer = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid farmer identifier" });
+    }
+
+    const existingApp = await KycApplication.findOne({ farmer: req.params.id }).lean();
+    const reasonRes = parseRejectionReason(req.body, { required: Boolean(existingApp) });
+    if (reasonRes.error) {
+      return res.status(400).json({ message: reasonRes.error });
+    }
+
+    if (existingApp) {
+      const result = await executeKycReviewDecision({
+        req,
+        existingApp,
+        decision: "rejected",
+        reason: reasonRes.value,
+      });
+      return res.status(result.statusCode).json(result.payload);
+    }
+
     const user = await User.findById(req.params.id);
     if (!user || user.role !== "farmer") {
       return res.status(404).json({ message: "Farmer profile not found" });
@@ -153,14 +238,19 @@ export const rejectFarmer = async (req, res) => {
 
     // Mark documents as rejected rather than deleting user account completely
     user.isVerified = false;
+    user.kycStatus = "rejected";
     if (user.documents && Array.isArray(user.documents)) {
       user.documents.forEach((doc) => {
-        doc.status = "invalid";
+        doc.status = "rejected";
       });
     }
     await user.save();
 
-    res.json({ message: `Farmer application for "${user.name}" rejected`, isVerified: false });
+    res.json({
+      message: `Farmer application for "${user.name}" rejected`,
+      isVerified: false,
+      kycStatus: "rejected"
+    });
   } catch (error) {
     console.error("Reject Farmer Error:", error);
     res.status(500).json({ message: "Failed to process farmer application rejection" });
@@ -172,6 +262,10 @@ export const rejectFarmer = async (req, res) => {
 // @access  Private/Admin
 export const deleteUser = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid user identifier" });
+    }
+
     if (req.params.id === req.user._id.toString()) {
       return res.status(400).json({ message: "Cannot delete your own admin account" });
     }
@@ -185,10 +279,24 @@ export const deleteUser = async (req, res) => {
       return res.status(403).json({ message: "Cannot delete administrator accounts" });
     }
 
-    await User.deleteOne({ _id: user._id });
-    res.json({ message: `User "${user.name}" removed successfully` });
+    if (user.role === "farmer") {
+      const result = await executeSafeFarmerDeletion({
+        adminId: req.user._id,
+        targetUser: user,
+      });
+      return res.status(result.statusCode).json(result.payload);
+    }
+
+    const deletedUser = await User.findOneAndDelete({
+      _id: user._id,
+      role: { $nin: ["admin", "farmer"] },
+    }).lean();
+    if (!deletedUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    res.json({ message: `User "${deletedUser.name}" removed successfully` });
   } catch (error) {
-    console.error("Delete User Error:", error);
+    console.error("Delete User Error:", error.message);
     res.status(500).json({ message: "Failed to delete user account" });
   }
 };
@@ -230,12 +338,14 @@ export const getDashboardStats = async (req, res) => {
     const [
       activeFarmersCount,
       verificationQueueCount,
+      unverifiedFarmersCount,
       liveAuctionsCount,
       totalConsumersCount,
       totalProductsCount,
       openDisputesCount
     ] = await Promise.all([
       User.countDocuments({ role: "farmer", isActive: true }),
+      KycApplication.countDocuments({ status: "pending_review" }),
       User.countDocuments({ role: "farmer", isVerified: false }),
       Auction.countDocuments({ status: "active" }),
       User.countDocuments({ role: "consumer" }),
@@ -301,6 +411,7 @@ export const getDashboardStats = async (req, res) => {
     res.json({
       activeFarmers: activeFarmersCount,
       verificationQueue: verificationQueueCount,
+      unverifiedFarmers: unverifiedFarmersCount,
       liveAuctions: liveAuctionsCount,
       totalConsumers: totalConsumersCount,
       totalProducts: totalProductsCount,

@@ -7,14 +7,16 @@ import User from "../models/User.js";
 import Product from "../models/Product.js";
 import Order from "../models/Order.js";
 import { calculateOrderFinancials } from "../controllers/orderController.js";
-import { calculatePricing, PRICING_RULES } from "../../frontent/src/utils/pricing.js";
+import { calculatePricing } from "../../frontent/src/utils/pricing.js";
+import { startIsolatedReplicaSetApp } from "./helpers/rsTestServer.js";
 
 dotenv.config();
 
-const BASE_URL = "http://127.0.0.1:5000";
+let BASE_URL = "http://127.0.0.1:5000";
 const JWT_SECRET = process.env.JWT_SECRET || "your_jwt_secret_key_here_change_in_production";
 
 describe("PHASE 8C STEP 1: Unified Pricing Engine & Contract Verification", () => {
+  let rsHarness = null;
   let consumerUser;
   let farmerUser;
   let consumerToken;
@@ -22,12 +24,28 @@ describe("PHASE 8C STEP 1: Unified Pricing Engine & Contract Verification", () =
   let expensiveProduct; // ₹500 product
 
   before(async () => {
-    if (mongoose.connection.readyState === 0) {
+    let useLocalRs = true;
+    try {
+      const hRes = await fetch("http://127.0.0.1:5000/api/health");
+      const hData = await hRes.json();
+      if (hData.transactionsSupported === true) useLocalRs = false;
+    } catch {
+      useLocalRs = true;
+    }
+
+    if (useLocalRs) {
+      rsHarness = await startIsolatedReplicaSetApp({ dbName: "terrafresh_pricing_rs" });
+      BASE_URL = rsHarness.baseUrl;
+    } else if (mongoose.connection.readyState === 0) {
       await mongoose.connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/digital-farmers-market");
     }
 
-    consumerUser = await User.findOne({ role: "consumer" });
-    farmerUser = await User.findOne({ role: "farmer" });
+    consumerUser =
+      (await User.findOne({ role: "consumer" })) ||
+      (await User.create({ name: "Pricing Consumer", email: "pricing_c@test.com", password: "Password123!", role: "consumer" }));
+    farmerUser =
+      (await User.findOne({ role: "farmer" })) ||
+      (await User.create({ name: "Pricing Farmer", email: "pricing_f@test.com", password: "Password123!", role: "farmer" }));
 
     assert.ok(consumerUser, "Consumer user required");
     assert.ok(farmerUser, "Farmer user required");
@@ -63,7 +81,11 @@ describe("PHASE 8C STEP 1: Unified Pricing Engine & Contract Verification", () =
   after(async () => {
     await Product.deleteMany({ isTest: true });
     await Order.deleteMany({ "items.name": /^TEST-Pricing/ });
-    await mongoose.disconnect();
+    if (rsHarness) {
+      await rsHarness.stop();
+    } else {
+      await mongoose.disconnect();
+    }
   });
 
   // --------------------------------------------------------------------------

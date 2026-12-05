@@ -1,4 +1,5 @@
-import { createContext, useState, useContext, useEffect } from 'react';
+import { createContext, useState, useContext, useEffect, useCallback } from 'react';
+import { createAuthSessionManager, normalizeStoredToken } from './authSession';
 
 const AuthContext = createContext();
 
@@ -8,112 +9,77 @@ export const useAuth = () => {
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
-    const [token, setToken] = useState(() => localStorage.getItem('token') || localStorage.getItem('jwt'));
+    const [token, setToken] = useState(() =>
+        normalizeStoredToken(localStorage.getItem('token')) ||
+        normalizeStoredToken(localStorage.getItem('jwt'))
+    );
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [authError, setAuthError] = useState(null);
 
     const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+    const [sessionManager] = useState(() =>
+        createAuthSessionManager({
+            apiUrl: API_URL,
+            storage: localStorage,
+            fetchImpl: (...args) => fetch(...args),
+            onStateChange: (nextState) => {
+                setUser(nextState.user);
+                setToken(nextState.token);
+                setRefreshing(nextState.refreshing);
+                setAuthError(nextState.authError);
+            },
+        })
+    );
+
     useEffect(() => {
-        // Check for token on mount
-        const checkAuth = async () => {
-            const storedToken = localStorage.getItem('token') || localStorage.getItem('jwt');
-            const savedUser = localStorage.getItem('user');
+        let mounted = true;
 
-            if (storedToken && savedUser) {
-                try {
-                    // Standardize localStorage key
-                    if (!localStorage.getItem('token') && storedToken) {
-                        localStorage.setItem('token', storedToken);
-                    }
-                    setUser(JSON.parse(savedUser));
-                    setToken(storedToken);
-                } catch (e) {
-                    console.error("Failed to parse user data", e);
-                    localStorage.removeItem('user');
-                    localStorage.removeItem('token');
-                    setUser(null);
-                    setToken(null);
-                }
-            } else {
-                setUser(null);
-                setToken(null);
+        const runInit = async () => {
+            await sessionManager.initAuth();
+            if (mounted) {
+                setLoading(false);
             }
-            setLoading(false);
         };
-        checkAuth();
-    }, []);
 
-    const login = async (email, password, expectedRole) => {
-        try {
-            const payload = { email, password };
-            if (expectedRole) {
-                payload.expectedRole = expectedRole;
+        void runInit();
+        return () => {
+            mounted = false;
+        };
+    }, [sessionManager]);
+
+    const refreshUser = useCallback(
+        (tokenOverride = null) => sessionManager.refreshUser(tokenOverride),
+        [sessionManager]
+    );
+
+    const login = useCallback(
+        async (email, password, expectedRole) => {
+            const res = await sessionManager.login(email, password, expectedRole);
+            if (!res.success) {
+                console.error("Login Context Error:", res.message);
             }
+            return res;
+        },
+        [sessionManager]
+    );
 
-            const response = await fetch(`${API_URL}/auth/login`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || 'Login failed');
+    const register = useCallback(
+        async (name, email, password, role) => {
+            const res = await sessionManager.register(name, email, password, role);
+            if (!res.success) {
+                console.error("Register Context Error:", res.message);
             }
+            return res;
+        },
+        [sessionManager]
+    );
 
-            if (!data.user || !data.token) {
-                throw new Error("Invalid response from server: Token or user data missing");
-            }
-
-            localStorage.setItem('token', data.token);
-            localStorage.setItem('user', JSON.stringify(data.user));
-            setToken(data.token);
-            setUser(data.user);
-            return { success: true, role: data.user.role, user: data.user };
-        } catch (error) {
-            console.error("Login Context Error:", error);
-            return { success: false, message: error.message };
-        }
-    };
-
-    const register = async (name, email, password, role) => {
-        try {
-            const response = await fetch(`${API_URL}/auth/register`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, email, password, role }),
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || 'Registration failed');
-            }
-
-            if (!data.user || !data.token) {
-                throw new Error("Invalid response from server: Token or user data missing");
-            }
-
-            localStorage.setItem('token', data.token);
-            localStorage.setItem('user', JSON.stringify(data.user));
-            setToken(data.token);
-            setUser(data.user);
-            return { success: true, role: data.user.role, user: data.user };
-        } catch (error) {
-            console.error("Register Context Error:", error);
-            return { success: false, message: error.message };
-        }
-    };
-
-    const logout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('jwt');
-        localStorage.removeItem('user');
-        setToken(null);
-        setUser(null);
+    const logout = useCallback(() => {
+        sessionManager.logout();
         window.location.href = '/';
-    };
+    }, [sessionManager]);
 
     const value = {
         user,
@@ -122,7 +88,10 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         logout,
-        loading
+        refreshUser,
+        loading,
+        refreshing,
+        authError,
     };
 
     return (

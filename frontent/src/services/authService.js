@@ -34,11 +34,21 @@ const getCurrentUser = () => {
     return JSON.parse(localStorage.getItem("user"));
 };
 
+const getMe = async (token) => {
+    const authToken = token || localStorage.getItem("token") || localStorage.getItem("jwt");
+    if (!authToken) return null;
+    const response = await axios.get(`${API_URL}/me`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+    });
+    return response.data;
+};
+
 const authService = {
     register,
     login,
     logout,
     getCurrentUser,
+    getMe,
 };
 
 export default authService;

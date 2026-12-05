@@ -39,9 +39,20 @@ export const orderService = {
     return res.data;
   },
 
-  // Update order status (Farmer / Admin fulfillment)
+  // Update order status (Farmer single-seller / Admin order-level)
   updateOrderStatus: async (orderId, statusData, token) => {
     const res = await axios.put(`${API_URL}/${orderId}/status`, statusData, getAuthConfig(token));
+    return res.data;
+  },
+
+  // Farmer item-level fulfillment update (supports multi-seller & per-item itemId safely)
+  updateFarmerFulfillment: async (orderId, fulfillmentStatus, token, itemId = null) => {
+    const body = itemId ? { fulfillmentStatus, itemId } : { fulfillmentStatus };
+    const res = await axios.put(
+      `${API_URL}/${orderId}/fulfillment`,
+      body,
+      getAuthConfig(token)
+    );
     return res.data;
   },
 

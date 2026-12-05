@@ -51,7 +51,7 @@ export const createAuction = async (req, res) => {
     const saved = await auction.save();
     const populated = await saved.populate([
       { path: "product" },
-      { path: "seller", select: "name email phone isVerified" },
+      { path: "seller", select: "name isVerified" },
     ]);
 
     // Notify connected clients of the new auction
@@ -193,8 +193,8 @@ export const getAuction = async (req, res) => {
 
     const auction = await Auction.findById(id)
       .populate("product")
-      .populate("highestBidder", "name email")
-      .populate("seller", "name email phone isVerified");
+      .populate("highestBidder", "name")
+      .populate("seller", "name isVerified");
 
     if (!auction) {
       return res.status(404).json({ message: "Auction not found" });
@@ -260,8 +260,8 @@ export const getAllAuctions = async (req, res) => {
 
     const auctions = await Auction.find(filter)
       .populate("product")
-      .populate("seller", "name email phone isVerified")
-      .populate("highestBidder", "name email")
+      .populate("seller", "name isVerified")
+      .populate("highestBidder", "name")
       .sort({ createdAt: -1 });
 
     res.json(auctions);

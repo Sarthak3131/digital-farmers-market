@@ -1,7 +1,17 @@
 import bcrypt from "bcryptjs";
-import User from "../models/User.js";
+import User, { resolveKycStatus } from "../models/User.js";
 import generateToken from "../utils/generateToken.js";
 import { createNotification } from "./adminController.js";
+
+const formatAuthUserPayload = (user) => ({
+  _id: user._id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  isVerified: Boolean(user.isVerified),
+  isActive: Boolean(user.isActive),
+  kycStatus: resolveKycStatus(user),
+});
 
 export const register = async (req, res) => {
   try {
@@ -59,14 +69,7 @@ export const register = async (req, res) => {
 
       res.status(201).json({
         token: generateToken(user._id, user.role),
-        user: {
-          _id: user._id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          isVerified: user.isVerified,
-          isActive: user.isActive
-        }
+        user: formatAuthUserPayload(user)
       });
     } else {
       res.status(400).json({ message: "Invalid user data" });
@@ -112,14 +115,7 @@ export const login = async (req, res) => {
 
     res.json({
       token: generateToken(user._id, user.role),
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        isVerified: user.isVerified,
-        isActive: user.isActive
-      }
+      user: formatAuthUserPayload(user)
     });
   } catch (error) {
     console.error("Login error:", error);
@@ -132,11 +128,16 @@ export const login = async (req, res) => {
 // @access  Private
 export const getMe = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select("-password");
+    const user = await User.findById(req.user._id)
+      .select("-password -documents -riskScore")
+      .lean();
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
-    res.json(user);
+    res.json({
+      ...user,
+      kycStatus: resolveKycStatus(user),
+    });
   } catch (error) {
     console.error("GetMe error:", error);
     res.status(500).json({ message: error.message || "Server error" });

@@ -8,7 +8,9 @@ import {
   getFarmerOrders,
   getOrderById,
   updateOrderStatus,
+  fulfillFarmerOrderItems,
   cancelMyOrder,
+  adminRecoverOrderRestoration,
   getAllOrders,
   confirmPayment
 } from "../controllers/orderController.js";
@@ -29,11 +31,17 @@ router.route("/farmer").get(protect, roleMiddleware("farmer", "admin"), getFarme
 // Single order details
 router.route("/:id").get(protect, getOrderById);
 
-// Order status updates (fulfillment by farmer or admin)
+// Farmer item-level independent fulfillment (multi-seller safe)
+router.route("/:id/fulfillment").put(protect, roleMiddleware("farmer"), fulfillFarmerOrderItems);
+
+// Order status updates (Admin / single-seller order-level lifecycle per SEC-05)
 router.route("/:id/status").put(protect, roleMiddleware("farmer", "admin"), updateOrderStatus);
 
 // Order cancellation by customer
 router.route("/:id/cancel").put(protect, cancelMyOrder);
+
+// Admin recovery retry for incomplete cancellation stock restoration
+router.route("/:id/recover-restoration").post(protect, admin, adminRecoverOrderRestoration);
 
 // Confirm payment (SEC-02: Explicit sandbox gateway / verified webhook)
 router.route("/:id/confirm-payment").post(protect, confirmPayment);
