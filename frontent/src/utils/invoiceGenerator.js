@@ -1,15 +1,24 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
+const toValidMoney = (value) => {
+    if (value === undefined || value === null || value === '') return null;
+    const num = Number(value);
+    return Number.isFinite(num) ? num : null;
+};
+
+const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
+
 export const generateInvoice = (order) => {
     try {
         const doc = new jsPDF();
         const themeColor = "#1a5d36"; // Green
+        const orderRef = String(order?.id || order?._id || order?.trackingId || "000000");
 
         // Header
         doc.setFontSize(22);
         doc.setTextColor(themeColor);
-        doc.text("TeraFresh", 20, 20);
+        doc.text("TerraFresh", 20, 20);
 
         doc.setFontSize(10);
         doc.setTextColor(100);
@@ -24,7 +33,7 @@ export const generateInvoice = (order) => {
 
         doc.setFontSize(10);
         doc.setTextColor(100);
-        doc.text(`Invoice #: INV-${order.id.slice(-6).toUpperCase()}`, 150, 28);
+        doc.text(`Invoice #: INV-${orderRef.slice(-6).toUpperCase()}`, 150, 28);
         doc.text(`Date: ${order.date}`, 150, 33);
         doc.text(`Time: ${order.time}`, 150, 38);
 
@@ -50,16 +59,32 @@ export const generateInvoice = (order) => {
         // Items Table
         const tableColumn = ["Item", "Qty", "Price", "Total"];
         const tableRows = [];
+        const items = Array.isArray(order?.items) ? order.items : [];
+        let computedItemsSubtotal = 0;
 
-        order.items.forEach(item => {
+        items.forEach(item => {
+            const unitPrice = round2(toValidMoney(item?.price) ?? 0);
+            const qty = Number(item?.qty ?? item?.quantity ?? 0) || 0;
+            const lineTotal = round2(unitPrice * qty);
+            computedItemsSubtotal = round2(computedItemsSubtotal + lineTotal);
+
             const itemData = [
-                item.name,
-                item.qty,
-                `INR ${item.price}`,
-                `INR ${item.price * item.qty}`
+                item?.name || "Produce Item",
+                qty,
+                `INR ${unitPrice.toFixed(2)}`,
+                `INR ${lineTotal.toFixed(2)}`
             ];
             tableRows.push(itemData);
         });
+
+        const subtotal = round2(toValidMoney(order?.subtotal) ?? computedItemsSubtotal);
+        const deliveryFee = round2(toValidMoney(order?.deliveryFee) ?? 0);
+        const tax = round2(toValidMoney(order?.tax) ?? round2(subtotal * 0.05));
+        const grandTotal = round2(
+            toValidMoney(order?.total) ??
+            toValidMoney(order?.totalAmount) ??
+            round2(subtotal + deliveryFee + tax)
+        );
 
         // Use autoTable as a function
         autoTable(doc, {
@@ -77,14 +102,13 @@ export const generateInvoice = (order) => {
 
         doc.setFontSize(10);
         doc.text("Subtotal:", 130, finalY + 10);
-        doc.text(`INR ${order.total}`, 190, finalY + 10, { align: "right" });
+        doc.text(`INR ${subtotal.toFixed(2)}`, 190, finalY + 10, { align: "right" });
 
         doc.text("Delivery:", 130, finalY + 17);
-        doc.text("INR 0.00", 190, finalY + 17, { align: "right" });
+        doc.text(`INR ${deliveryFee.toFixed(2)}`, 190, finalY + 17, { align: "right" });
 
         doc.text("Taxes (5%):", 130, finalY + 24);
-        const tax = (order.total * 0.05).toFixed(2);
-        doc.text(`INR ${tax}`, 190, finalY + 24, { align: "right" });
+        doc.text(`INR ${tax.toFixed(2)}`, 190, finalY + 24, { align: "right" });
 
         // Divider Line
         doc.setDrawColor(200);
@@ -94,16 +118,16 @@ export const generateInvoice = (order) => {
         doc.setTextColor(themeColor);
         doc.setFont("helvetica", "bold");
         doc.text("Grand Total:", 130, finalY + 36);
-        doc.text(`INR ${order.total}`, 190, finalY + 36, { align: "right" });
+        doc.text(`INR ${grandTotal.toFixed(2)}`, 190, finalY + 36, { align: "right" });
 
         // Footer
         doc.setFontSize(10);
         doc.setFont("helvetica", "normal");
         doc.setTextColor(150);
-        doc.text("Thank you for shopping with FarmFresh!", 105, 280, { align: "center" });
+        doc.text("Thank you for shopping with TerraFresh!", 105, 280, { align: "center" });
 
         // Save
-        doc.save(`Invoice_${order.id}.pdf`);
+        doc.save(`Invoice_${orderRef}.pdf`);
     } catch (error) {
         console.error("Invoice generation failed:", error);
         alert(`Failed to generate invoice: ${error.message}`);
