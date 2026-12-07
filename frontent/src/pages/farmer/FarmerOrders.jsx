@@ -418,7 +418,7 @@ export default function FarmerOrders() {
         <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-xs">
           <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Delivered & Paid</p>
           <h3 className="text-3xl font-black text-emerald-700 mt-1">{metrics.deliveredOrdersCount}</h3>
-          <p className="text-xs text-emerald-600/80 mt-1">Completed settlements</p>
+          <p className="text-xs text-emerald-600/80 mt-1">Delivered &amp; Marked Paid Orders</p>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
           <p className="text-xs font-bold text-blue-700 uppercase tracking-wider">Gross Produce Sales</p>

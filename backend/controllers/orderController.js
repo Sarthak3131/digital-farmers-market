@@ -1761,7 +1761,15 @@ export const executeCrashSafeCancellation = async (
       }
 
       if (activeItemIds.length === 0) {
-        finalCancelledOrder = cancelledDoc.toObject();
+        if (cancelledDoc.paymentStatus === "completed") {
+          finalCancelledOrder = await Order.findByIdAndUpdate(
+            cancelledDoc._id,
+            { $set: { paymentStatus: "refunded" } },
+            { new: true, session }
+          ).lean();
+        } else {
+          finalCancelledOrder = cancelledDoc.toObject();
+        }
         return;
       }
 
@@ -1831,6 +1839,7 @@ export const executeCrashSafeCancellation = async (
             stockRestorationError: finalRestorationError,
             stockRestorationNextRetryAt: null,
             stockRestorationLastCompletedAt: new Date(),
+            ...(cancelledDoc.paymentStatus === "completed" ? { paymentStatus: "refunded" } : {}),
           },
         },
         { new: true, session }
@@ -2593,41 +2602,164 @@ export const getAllOrders = async (req, res) => {
 // @desc    Confirm payment for an order (Explicit Development Mock Gateway Mode / Webhook)
 // @route   POST /api/orders/:id/confirm-payment
 // @access  Private (Consumer / Admin)
+const ALLOWED_ONLINE_PAYMENT_METHODS = [
+  "UPI",
+  "CARDS",
+  "CARD",
+  "CREDIT CARD",
+  "DEBIT CARD",
+  "NETBANKING",
+  "NET BANKING",
+];
+const ALLOWED_CONFIRM_ORDER_STATUSES = ["pending", "processing"];
+
+const validateConfirmPaymentEligibility = (order, user) => {
+  if (!order) {
+    return { status: 404, message: "Order not found" };
+  }
+  if (order.buyer?.toString() !== user._id.toString() && user.role !== "admin") {
+    return { status: 403, message: "Not authorized to confirm payment for this order" };
+  }
+
+  const normalizedMethod = String(order.paymentMethod || "").trim().toUpperCase();
+  if (normalizedMethod === "COD") {
+    return {
+      status: 400,
+      message: "Cash on Delivery orders cannot be confirmed via the online payment endpoint.",
+    };
+  }
+  if (!ALLOWED_ONLINE_PAYMENT_METHODS.includes(normalizedMethod)) {
+    return {
+      status: 400,
+      message: "Unsupported or missing online payment method for payment confirmation.",
+    };
+  }
+
+  if (order.status === "cancelled") {
+    return { status: 400, message: "Cannot confirm payment for a cancelled order." };
+  }
+  if (
+    order.stockRestorationStatus &&
+    order.stockRestorationStatus !== "not_needed"
+  ) {
+    return {
+      status: 400,
+      message: "Cannot confirm payment while cancellation or stock restoration is active.",
+    };
+  }
+  if (!ALLOWED_CONFIRM_ORDER_STATUSES.includes(order.status)) {
+    return {
+      status: 400,
+      message: `Cannot confirm payment when order status is "${order.status}".`,
+    };
+  }
+
+  if (order.paymentStatus === "completed") {
+    return { status: 400, message: "Payment is already marked as completed" };
+  }
+  if (order.paymentStatus !== "pending") {
+    return {
+      status: 400,
+      message: `Cannot confirm payment when payment status is "${order.paymentStatus}".`,
+    };
+  }
+
+  return null;
+};
+
 export const confirmPayment = async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ message: "Invalid order ID format" });
     }
 
-    const { transactionId, gateway = "MOCK_PAYMENT_GATEWAY" } = req.body;
+    const SERVER_MOCK_GATEWAY = "MOCK_PAYMENT_GATEWAY";
+    const SERVER_MOCK_MODE = "DEVELOPMENT_MOCK_SANDBOX";
+    const { transactionId } = req.body || {};
 
-    const order = await Order.findById(req.params.id);
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
+    const existingOrder = await Order.findById(req.params.id).lean();
+    const validationError = validateConfirmPaymentEligibility(existingOrder, req.user);
+    if (validationError) {
+      return res.status(validationError.status).json({ message: validationError.message });
     }
 
-    // Verify buyer ownership or admin
-    if (order.buyer.toString() !== req.user._id.toString() && req.user.role !== "admin") {
-      return res.status(403).json({ message: "Not authorized to confirm payment for this order" });
-    }
+    const atomicFilter = {
+      _id: existingOrder._id,
+      ...(req.user.role === "admin" ? {} : { buyer: req.user._id }),
+      status: { $in: ALLOWED_CONFIRM_ORDER_STATUSES },
+      paymentStatus: "pending",
+      $and: [
+        {
+          $expr: {
+            $in: [
+              { $toUpper: { $trim: { input: { $ifNull: ["$paymentMethod", ""] } } } },
+              ALLOWED_ONLINE_PAYMENT_METHODS,
+            ],
+          },
+        },
+        {
+          $or: [
+            { stockRestorationStatus: "not_needed" },
+            { stockRestorationStatus: { $exists: false } },
+            { stockRestorationStatus: null },
+          ],
+        },
+      ],
+    };
 
-    if (order.paymentStatus === "completed") {
-      return res.status(400).json({ message: "Payment is already marked as completed" });
-    }
+    const atomicUpdatePipeline = [
+      {
+        $set: {
+          paymentStatus: "completed",
+          paymentGateway: SERVER_MOCK_GATEWAY,
+          isSimulatedPayment: true,
+          status: {
+            $cond: [{ $eq: ["$status", "pending"] }, "processing", "$status"],
+          },
+          items: {
+            $map: {
+              input: { $ifNull: ["$items", []] },
+              as: "it",
+              in: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ["$status", "pending"] },
+                      {
+                        $in: [
+                          { $ifNull: ["$$it.fulfillmentStatus", null] },
+                          [null, "pending"],
+                        ],
+                      },
+                    ],
+                  },
+                  { $mergeObjects: ["$$it", { fulfillmentStatus: "processing" }] },
+                  "$$it",
+                ],
+              },
+            },
+          },
+          updatedAt: "$$NOW",
+          __v: { $add: [{ $ifNull: ["$__v", 0] }, 1] },
+        },
+      },
+    ];
 
-    order.paymentStatus = "completed";
-    if (order.status === "pending") {
-      order.status = "processing";
-      if (Array.isArray(order.items)) {
-        order.items.forEach((it) => {
-          if (!it.fulfillmentStatus || it.fulfillmentStatus === "pending") {
-            it.fulfillmentStatus = "processing";
-          }
-        });
-      }
-    }
+    const savedOrder = await Order.findOneAndUpdate(
+      atomicFilter,
+      atomicUpdatePipeline,
+      { new: true, updatePipeline: true }
+    );
 
-    const savedOrder = await order.save();
+    if (!savedOrder) {
+      const latestOrder = await Order.findById(existingOrder._id).lean();
+      const conflictErr = validateConfirmPaymentEligibility(latestOrder, req.user);
+      return res.status(conflictErr?.status || 409).json({
+        message:
+          conflictErr?.message ||
+          "Order state or payment status changed concurrently. Please refresh.",
+      });
+    }
 
     // Broadcast targeted update
     const io = req.app.get("io");
@@ -2648,11 +2780,11 @@ export const confirmPayment = async (req, res) => {
 
     res.json({
       message: "Payment confirmed successfully",
-      mode: "DEVELOPMENT_MOCK_SANDBOX",
+      mode: SERVER_MOCK_MODE,
       note: "Explicit development sandbox mode. For production, connect Razorpay/Stripe webhooks with cryptographic HMAC signature verification.",
       order: savedOrder,
       transactionId: transactionId || `TXN-MOCK-${Date.now()}`,
-      gateway
+      gateway: SERVER_MOCK_GATEWAY
     });
   } catch (error) {
     console.error("Confirm Payment Error:", error);

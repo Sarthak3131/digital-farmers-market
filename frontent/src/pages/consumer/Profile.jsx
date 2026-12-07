@@ -535,7 +535,7 @@ function PaymentSection({ orders }) {
     <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl">
       <div className="mb-8">
         <h2 className="text-lg font-bold text-white">Payment Options & History</h2>
-        <p className="text-xs text-gray-400 mt-0.5">Secure payment processing supported via UPI, Cards, and Net Banking.</p>
+        <p className="text-xs text-gray-400 mt-0.5">UPI, card and net banking payments are simulated for demonstration purposes. Cash on Delivery is also available as a demo order option.</p>
       </div>
 
       {/* Payment methods summary */}
@@ -546,7 +546,7 @@ function PaymentSection({ orders }) {
           </div>
           <div>
             <p className="text-xs font-bold text-white">Cards & Net Banking</p>
-            <p className="text-[10px] text-gray-400">Supported at Checkout</p>
+            <p className="text-[10px] text-gray-400">Simulated at Demo Checkout</p>
           </div>
         </div>
 
@@ -556,7 +556,7 @@ function PaymentSection({ orders }) {
           </div>
           <div>
             <p className="text-xs font-bold text-white">UPI / Instant Pay</p>
-            <p className="text-[10px] text-gray-400">GPay, PhonePe, Paytm</p>
+            <p className="text-[10px] text-gray-400">Simulated Demo Flow</p>
           </div>
         </div>
 
@@ -566,35 +566,46 @@ function PaymentSection({ orders }) {
           </div>
           <div>
             <p className="text-xs font-bold text-white">Cash on Delivery</p>
-            <p className="text-[10px] text-gray-400">Available on select routes</p>
+            <p className="text-[10px] text-gray-400">Demo Order Option</p>
           </div>
         </div>
       </div>
 
       {/* Transaction Records from actual user orders */}
-      <h3 className="text-sm font-bold text-white mb-4">Payment Transactions ({paymentOrders.length})</h3>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-4">
+        <h3 className="text-sm font-bold text-white">Recorded Payment Activity ({paymentOrders.length})</h3>
+        <span className="text-[11px] text-gray-400">Statuses reflect recorded demo orders, not live bank settlements.</span>
+      </div>
       {paymentOrders.length === 0 ? (
         <div className="border border-dashed border-white/10 rounded-2xl p-10 text-center text-gray-400 text-xs">
-          No payment transactions found. Your payment receipts will be tracked here.
+          No recorded orders found. Your demo order payment records will appear here.
         </div>
       ) : (
         <div className="divide-y divide-white/5 bg-white/[0.02] border border-white/10 rounded-2xl overflow-hidden">
-          {paymentOrders.map(po => (
-            <div key={po._id} className="p-4 flex items-center justify-between text-xs">
-              <div>
-                <p className="font-bold text-white">Order #{po.trackingId || po._id?.slice(-6).toUpperCase()}</p>
-                <p className="text-gray-400 text-[10px] mt-0.5">Method: {po.paymentMethod || 'Card/UPI'}</p>
+          {paymentOrders.map(po => {
+            const isCod = String(po.paymentMethod || '').trim().toUpperCase() === 'COD';
+            const isConfirmedSimulated =
+              !isCod && (po.isSimulatedPayment === true || po.paymentGateway === 'MOCK_PAYMENT_GATEWAY');
+            return (
+              <div key={po._id} className="p-4 flex items-center justify-between text-xs">
+                <div>
+                  <p className="font-bold text-white">Order #{po.trackingId || po._id?.slice(-6).toUpperCase()}</p>
+                  <p className="text-gray-400 text-[10px] mt-0.5">
+                    Method: {po.paymentMethod || 'N/A'}
+                    {isConfirmedSimulated ? ' • Simulated Demo' : ''}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-emerald-400 text-sm">₹{po.totalAmount}</p>
+                  <span className={`text-[10px] font-bold uppercase ${
+                    po.paymentStatus === 'completed' ? 'text-emerald-400' : 'text-amber-400'
+                  }`}>
+                    {po.paymentStatus || 'Pending'}
+                  </span>
+                </div>
               </div>
-              <div className="text-right">
-                <p className="font-bold text-emerald-400 text-sm">₹{po.totalAmount}</p>
-                <span className={`text-[10px] font-bold uppercase ${
-                  po.paymentStatus === 'completed' ? 'text-emerald-400' : 'text-amber-400'
-                }`}>
-                  {po.paymentStatus || 'Pending'}
-                </span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

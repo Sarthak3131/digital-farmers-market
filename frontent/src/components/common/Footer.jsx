@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { Leaf, Shield, Truck, Heart, ArrowUpRight } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import platformConfig from "../../config/platformConfig";
 
 export default function Footer() {
   const { user } = useAuth();
@@ -58,14 +59,22 @@ export default function Footer() {
               </div>
               <div className="flex items-start gap-2.5">
                 <Shield className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
-                <span>Encrypted payment processing & verified farmer escrow</span>
+                <span>Simulated checkout and farmer onboarding workflow</span>
               </div>
             </div>
           </div>
         </div>
 
         <div className="pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <p>&copy; {new Date().getFullYear()} TerraFresh Digital Farmers Market. All rights reserved.</p>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 text-center sm:text-left">
+            <p>&copy; {new Date().getFullYear()} TerraFresh Digital Farmers Market. All rights reserved.</p>
+            {platformConfig.hasConfiguredOwnerName && (
+              <p className="text-slate-400">
+                <span className="hidden sm:inline mr-3 text-slate-700">|</span>
+                Developed by {platformConfig.ownerName}
+              </p>
+            )}
+          </div>
           <p className="flex items-center gap-1">
             Built with <Heart className="w-3.5 h-3.5 text-red-500 fill-current" /> for sustainable agriculture
           </p>

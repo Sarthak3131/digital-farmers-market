@@ -491,7 +491,7 @@ export default function Cart() {
             <div className="mt-6 space-y-3">
               <div className="flex items-center gap-3 text-sm text-gray-600">
                 <Shield className="w-4 h-4 text-green-600" />
-                <span>Secure SSL Encryption</span>
+                <span>Demo Checkout — No Real Charge</span>
               </div>
               <div className="flex items-center gap-3 text-sm text-gray-600">
                 <RefreshCw className="w-4 h-4 text-green-600" />

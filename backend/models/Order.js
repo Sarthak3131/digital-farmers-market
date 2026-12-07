@@ -84,6 +84,14 @@ const orderSchema = new mongoose.Schema(
       enum: ["pending", "completed", "failed", "refunded"],
       default: "pending",
     },
+    paymentGateway: {
+      type: String,
+      default: null,
+    },
+    isSimulatedPayment: {
+      type: Boolean,
+      default: null,
+    },
     trackingId: {
       type: String,
     },

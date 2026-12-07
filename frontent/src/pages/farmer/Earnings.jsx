@@ -118,8 +118,10 @@ export default function Earnings() {
           Earnings & Farm Revenue
         </h1>
         <p className="text-slate-500 text-sm mt-1">
-          Authoritative payout ledger tracking settled earnings, in-transit receivables, and genuine
-          produce sales.
+          Order revenue tracker for recorded order values, pending order revenue, and produce sales.
+        </p>
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2 mt-3 inline-block">
+          Revenue figures represent recorded order values in this demo environment, not actual bank payouts.
         </p>
       </div>
 
@@ -177,20 +179,20 @@ export default function Earnings() {
             {/* Total Settled */}
             <div className="bg-white p-6 rounded-2xl border border-emerald-200 shadow-xs">
               <p className="text-xs text-emerald-700 font-bold uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Settled Earnings
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Recorded Revenue
               </p>
               <h3 className="text-3xl font-black text-emerald-950 mt-1">
                 ₹{metrics.settledRevenue.toLocaleString('en-IN')}
               </h3>
               <p className="text-xs text-emerald-700 font-medium mt-2">
-                {metrics.deliveredOrdersCount} orders delivered & paid
+                {metrics.deliveredOrdersCount} orders delivered & marked paid
               </p>
             </div>
 
             {/* Pending Receivables */}
             <div className="bg-white p-6 rounded-2xl border border-amber-200 shadow-xs">
               <p className="text-xs text-amber-700 font-bold uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-amber-600" /> In-Transit / Pending
+                <Clock className="w-4 h-4 text-amber-600" /> Pending Order Revenue
               </p>
               <h3 className="text-3xl font-black text-amber-950 mt-1">
                 ₹{metrics.pendingRevenue.toLocaleString('en-IN')}

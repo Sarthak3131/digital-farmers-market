@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import platformConfig from '../config/platformConfig';
 
 const toValidMoney = (value) => {
     if (value === undefined || value === null || value === '') return null;
@@ -18,13 +19,19 @@ export const generateInvoice = (order) => {
         // Header
         doc.setFontSize(22);
         doc.setTextColor(themeColor);
-        doc.text("TerraFresh", 20, 20);
+        doc.text(platformConfig.platformName, 20, 20);
 
         doc.setFontSize(10);
         doc.setTextColor(100);
         doc.text("Digital Farmers Market", 20, 26);
-        doc.text("Email: rs8759652@gmail.com", 20, 31);
-        doc.text("Phone: +91 880-990-3280", 20, 36);
+        let contactLineY = 31;
+        if (platformConfig.supportEmail) {
+            doc.text(`Email: ${platformConfig.supportEmail}`, 20, contactLineY);
+            contactLineY += 5;
+        }
+        if (platformConfig.formattedPhoneDisplay) {
+            doc.text(`Phone: ${platformConfig.formattedPhoneDisplay}`, 20, contactLineY);
+        }
 
         // Invoice Title & Info
         doc.setFontSize(16);
@@ -53,8 +60,21 @@ export const generateInvoice = (order) => {
         doc.text(addressLines, 20, 62);
 
         // Payment Info
+        const isCodOrder = String(order?.paymentMethod || "").trim().toUpperCase() === "COD";
+        const isSimulatedPayment =
+            !isCodOrder &&
+            (order?.isSimulatedPayment === true ||
+                order?.paymentGateway === "MOCK_PAYMENT_GATEWAY" ||
+                order?.rawOrder?.isSimulatedPayment === true ||
+                order?.rawOrder?.paymentGateway === "MOCK_PAYMENT_GATEWAY" ||
+                order?.mode === "DEVELOPMENT_MOCK_SANDBOX" ||
+                order?.gateway === "MOCK_PAYMENT_GATEWAY" ||
+                order?.rawOrder?.gateway === "MOCK_PAYMENT_GATEWAY");
         doc.text(`Payment Method: ${order.paymentMethod?.toUpperCase() || 'N/A'}`, 120, 62);
         doc.text(`Payment Status: ${order.paymentStatus?.toUpperCase() || 'Pending'}`, 120, 67);
+        if (isSimulatedPayment) {
+            doc.text("Payment Mode: Simulated Demo", 120, 72);
+        }
 
         // Items Table
         const tableColumn = ["Item", "Qty", "Price", "Total"];
@@ -124,7 +144,7 @@ export const generateInvoice = (order) => {
         doc.setFontSize(10);
         doc.setFont("helvetica", "normal");
         doc.setTextColor(150);
-        doc.text("Thank you for shopping with TerraFresh!", 105, 280, { align: "center" });
+        doc.text(`Thank you for shopping with ${platformConfig.platformName}!`, 105, 280, { align: "center" });
 
         // Save
         doc.save(`Invoice_${orderRef}.pdf`);

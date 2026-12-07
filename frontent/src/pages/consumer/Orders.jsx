@@ -61,6 +61,8 @@ export default function Orders() {
         deliveryAddress: `${order.shippingAddress?.address || ''}, ${order.shippingAddress?.city || ''} ${order.shippingAddress?.pincode || ''}`,
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
+        paymentGateway: order.paymentGateway ?? null,
+        isSimulatedPayment: order.isSimulatedPayment ?? null,
         trackingId: order.trackingId || `TF-ORD-${order._id.slice(-6).toUpperCase()}`,
         estimatedDelivery: 'Within 24 Hours'
       }));
@@ -311,6 +313,12 @@ export default function Orders() {
                             <span className="flex items-center gap-1">
                               <CreditCard className="w-3.5 h-3.5" />
                               {order.paymentMethod} ({order.paymentStatus})
+                              {String(order.paymentMethod || "").trim().toUpperCase() !== "COD" &&
+                                (order.isSimulatedPayment === true || order.paymentGateway === "MOCK_PAYMENT_GATEWAY") && (
+                                  <span className="ml-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
+                                    Simulated Demo
+                                  </span>
+                                )}
                             </span>
                           </div>
                         </div>
@@ -435,8 +443,13 @@ export default function Orders() {
                 </span>
               </div>
               <div className="flex justify-between items-center text-sm">
-                <span className="text-gray-600">Payment Mode:</span>
-                <span className="font-bold uppercase">{selectedOrder.paymentMethod} ({selectedOrder.paymentStatus})</span>
+                <span className="text-gray-600">Payment Method:</span>
+                <span className="font-bold uppercase">
+                  {selectedOrder.paymentMethod} ({selectedOrder.paymentStatus})
+                  {String(selectedOrder.paymentMethod || "").trim().toUpperCase() !== "COD" &&
+                    (selectedOrder.isSimulatedPayment === true || selectedOrder.paymentGateway === "MOCK_PAYMENT_GATEWAY") &&
+                    " — Simulated Demo"}
+                </span>
               </div>
               <div className="flex justify-between items-center text-sm">
                 <span className="text-gray-600">Placed On:</span>
