@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="TerraFresh — Digital Farmers Market Banner">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#072818" />
+      <stop offset="52%" stop-color="#0f4c2e" />
+      <stop offset="100%" stop-color="#146c43" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#a7f3d0" />
+    </linearGradient>
+    <linearGradient id="leafGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6ee7b7" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+    <pattern id="gridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-opacity="0.045" stroke-width="1" />
+    </pattern>
+    <radialGradient id="glowLeft" cx="18%" cy="50%" r="45%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glowRight" cx="88%" cy="28%" r="42%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Base Container -->
+  <rect width="1200" height="320" rx="20" fill="url(#bgGrad)" />
+  <rect width="1200" height="320" rx="20" fill="url(#gridPattern)" />
+  <rect width="1200" height="320" rx="20" fill="url(#glowLeft)" />
+  <rect width="1200" height="320" rx="20" fill="url(#glowRight)" />
+  <rect x="1" y="1" width="1198" height="318" rx="19" fill="none" stroke="#34d399" stroke-opacity="0.24" stroke-width="2" />
+
+  <!-- Decorative Architectural Nodes (Right) -->
+  <g opacity="0.22" stroke="#6ee7b7" stroke-width="1.5" fill="none">
+    <circle cx="1030" cy="96" r="46" />
+    <circle cx="1030" cy="96" r="78" stroke-dasharray="6 6" />
+    <circle cx="1105" cy="215" r="32" />
+    <line x1="945" y1="220" x2="1030" y2="96" />
+    <line x1="1030" y1="96" x2="1105" y2="215" />
+    <circle cx="945" cy="220" r="6" fill="#6ee7b7" />
+    <circle cx="1030" cy="96" r="6" fill="#a7f3d0" />
+    <circle cx="1105" cy="215" r="6" fill="#6ee7b7" />
+  </g>
+
+  <!-- Emblem Container (Left) -->
+  <g transform="translate(82, 82)">
+    <rect x="0" y="0" width="156" height="156" rx="34" fill="#062013" fill-opacity="0.72" stroke="#34d399" stroke-opacity="0.38" stroke-width="2" />
+    <!-- Stylized Sprout + Market Exchange Arc -->
+    <circle cx="78" cy="78" r="52" fill="none" stroke="#10b981" stroke-opacity="0.32" stroke-width="2" stroke-dasharray="10 5" />
+    <!-- Stem -->
+    <path d="M78 118 L78 58" stroke="url(#leafGrad)" stroke-width="6.5" stroke-linecap="round" />
+    <!-- Left Leaf -->
+    <path d="M78 86 C52 86, 38 66, 44 46 C64 46, 78 62, 78 86 Z" fill="url(#leafGrad)" opacity="0.95" />
+    <!-- Right Leaf -->
+    <path d="M78 72 C104 72, 118 52, 112 34 C92 34, 78 50, 78 72 Z" fill="#a7f3d0" opacity="0.92" />
+    <!-- Ground / Field Arc -->
+    <path d="M44 114 Q78 100 112 114" fill="none" stroke="#34d399" stroke-width="4.5" stroke-linecap="round" />
+  </g>
+
+  <!-- Brand Wordmark & Technical Positioning -->
+  <g transform="translate(278, 92)">
+    <rect x="0" y="0" width="278" height="28" rx="14" fill="#10b981" fill-opacity="0.18" stroke="#34d399" stroke-opacity="0.4" stroke-width="1" />
+    <circle cx="16" cy="14" r="4" fill="#34d399" />
+    <text x="29" y="18.5" fill="#a7f3d0" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="700" letter-spacing="1.2">
+      FULL-STACK AGRITECH PLATFORM
+    </text>
+
+    <text x="0" y="88" fill="#ffffff" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="60" font-weight="800" letter-spacing="-1.2">
+      TerraFresh
+    </text>
+
+    <text x="2" y="122" fill="url(#accentGrad)" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="600" letter-spacing="0.2">
+      Digital Farmers Market &amp; Real-Time Produce Auction Engine
+    </text>
+
+    <text x="2" y="156" fill="#d1fae5" fill-opacity="0.82" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15.5" font-weight="400">
+      Direct Farm-to-Consumer Commerce · Transactional Inventory · Role-Based Governance
+    </text>
+  </g>
+</svg>
